@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -102,7 +103,12 @@ func TestPeerOfFailures(t *testing.T) {
 	if _, err := peerOf(cl); err == nil {
 		t.Fatal("closed connection accepted")
 	}
-	// An unconnected datagram socket has no peer: the kernel answers ENOTCONN.
+	// An unconnected datagram socket has no peer: darwin answers ENOTCONN.
+	// Linux reports the credentials of the process that bound it instead
+	// (measured on the CI runner), so the case exists on darwin only.
+	if runtime.GOOS != "darwin" {
+		return
+	}
 	dir, err := os.MkdirTemp("", "nd")
 	if err != nil {
 		t.Fatal(err)
