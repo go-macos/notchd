@@ -1,0 +1,11 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended"],
+  "packageRules": [
+    {
+      "description": "connect-go, its generator and protobuf move together",
+      "matchPackageNames": ["connectrpc.com/connect", "google.golang.org/protobuf"],
+      "groupName": "connect and protobuf"
+    }
+  ]
+}

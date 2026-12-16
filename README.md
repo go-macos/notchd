@@ -1,2 +1,132 @@
 # notchd
-notchd: a menu-bar-less daemon that owns the MacBook notch and lets Go applications drive it over Connect/gRPC on a Unix socket
+
+`notchd.app` is a menu-bar-less daemon that alone owns the MacBook notch,
+through [`go-macos/notch`](https://github.com/go-macos/notch) v0.1.0. Go
+applications drive it over **Connect, gRPC or gRPC-Web** on a **Unix socket**
+(connect-go serves all three from one handler, see its README, lines 13 and
+29). Several applications can use the notch at once: the daemon arbitrates, and
+everything an application shows vanishes when its session or its connection
+ends.
+
+```text
+app A ─┐                    ┌──────────────────────────┐
+app B ─┼─ Unix socket 0600 ─┤ notchd.app (LSUIElement) │── notch panel (AppKit)
+app C ─┘  Connect/gRPC      └──────────────────────────┘
+```
+
+## Use it from Go
+
+```go
+c, err := client.Dial("") // "" is the default socket path
+s, err := c.Register(ctx, "my-app", client.Icon{})
+defer s.Close() // removes everything this session shows
+
+err = s.SetEar(ctx, client.Left, client.Ear{Icon: client.Symbol("bolt.fill"), Text: "82%"})
+_, err = s.Notify(ctx, client.Notification{Text: "Build finished", Duration: 3 * time.Second})
+_, err = s.ShowMenu(ctx, []client.MenuItem{{ID: "a", Label: "Pause"}, {ID: "b", Label: "Quit"}}, time.Minute)
+for ev := range s.Events() { // click, menu selection, dismissal, eviction
+	_ = ev
+}
+```
+
+## Use it from anywhere: curl
+
+The socket is `~/Library/Application Support/notchd/notchd.sock`. The unary
+calls take plain JSON:
+
+```sh
+curl --unix-socket "$HOME/Library/Application Support/notchd/notchd.sock" \
+  -H 'Content-Type: application/json' -H 'Connect-Protocol-Version: 1' \
+  -d '{"app":"demo"}' http://localhost/notchd.v1.Notchd/Register
+```
+
+The wire contract is [`proto/notchd/v1/notchd.proto`](proto/notchd/v1/notchd.proto):
+`Register`, `Unregister`, `SetEar`, `ShowMenu`, `Notify`, and the server stream
+`Events` (its first event is always `attached`).
+
+## Run it
+
+```sh
+go install github.com/go-macos/notchd/cmd/notchd@latest
+notchd bundle --dir ~/Applications       # notchd.app, LSUIElement: no Dock tile
+open ~/Applications/notchd.app
+~/Applications/notchd.app/Contents/MacOS/notchd login   # start at login (SMAppService)
+```
+
+`notchd start [--socket P] [--priorities file.json] [--trace]` runs it in the
+foreground. `--priorities` is a `{"app name": priority}` file for ear
+arbitration. `notchd ctl ear|menu|notify|ping` drives a running daemon by hand.
+
+## Arbitration
+
+- One expanded panel at a time; other menus and notifications are queued.
+- Ear slots are bounded; the higher per-app priority wins, equal priority never
+  takes an occupied ear.
+- Each session has a rate limit.
+
+## Limits
+
+| What | Cap |
+| --- | --- |
+| App name / text / badge | 64 / 200 / 8 runes |
+| Item id, SF Symbol name | 64 bytes |
+| PNG icon | 64 KiB and 128 x 128 pixels, read from the header only; 256 KiB per request |
+| Menu | 12 rows per level, 64 items, two levels |
+| Notification | 60 s |
+| Sessions | 16 in all, 8 per uid; 64 open connections |
+
+## Security model
+
+- The socket is created 0600 in a private directory; no TCP listener exists.
+- Caller identity comes from peer credentials (`LOCAL_PEERCRED`, `LOCAL_PEERPID`,
+  `SOL_LOCAL` in the SDK header `sys/un.h`, lines 85-89); only the daemon's own
+  uid is served.
+- A session is identified by an unguessable id and owned by the registering
+  uid; its Events stream ends it, and an idle session expires (30 s by default,
+  300 s at most), so a crashed client's items disappear. The id is not bound to
+  one connection.
+- Request bodies are capped at 384 KiB before parsing (the largest legal menu
+  is 256 KiB of icons, 342 KiB as base64 JSON, plus text); icon bytes and pixel dimensions are checked
+  from the PNG header, before any image decode. The other field limits are
+  checked right after the message is decoded, so a hostile request of that size
+  made of empty menu items can still cost about 25 MB transiently, from a
+  same-uid caller (a known limitation of v0.1.0: a decode-time item cap needs
+  a per-method limit).
+- `FuzzValidate` (corpus under `internal/core/testdata/fuzz`) and the bomb tests
+  (100k menu rows, a 50 MiB label, a PNG header claiming a 2-billion-pixel
+  bitmap, an oversized body, a connection flood) assert a **refusal**; CI runs
+  them under `GOMEMLIMIT` and `ulimit -v`. govulncheck runs in CI.
+
+## Limitations of v0.1.0
+
+- `go-macos/notch` v0.1.0 has no image primitive: PNG icons render as the
+  placeholder symbol `app.fill`; SF Symbols render. Hover and ear-click events
+  wait for a notch release that exposes them (the go.mod will be bumped to
+  v0.1.1 once tagged).
+- No now-playing integration.
+
+## Live test
+
+On a notched MacBook, with the built bundle:
+
+```sh
+NOTCHD_APP=$HOME/Applications/notchd.app/Contents/MacOS/notchd \
+  gotest -tags live -count=1 -v -run TestLiveContention ./cmd/notchd
+```
+
+Two client processes contend for the ear; the first is killed. Measured on the
+real notch: the second client's ear appears 51.6 ms after the kill, and when it
+is killed too the ears clear after 51.7 ms.
+
+## CI
+
+The darwin job runs with `timeout-minutes: 60` because `macos-latest` runners
+are starved (go-macos/notch uses 45 and has been close to it).
+
+## Bibliography
+
+connect-go README (handlers serve Connect, gRPC and gRPC-Web), the Connect
+protocol documentation (unary JSON over HTTP POST), SDK headers `sys/un.h` and
+`unistd.h` (`getpeereid`).
+
+BSD 3-Clause.

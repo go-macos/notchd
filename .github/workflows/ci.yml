@@ -1,0 +1,164 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # A workflow that fails to PARSE reports nothing at all: no jobs run, no
+  # checks appear. This is the only lane that would notice.
+  actionlint:
+    name: actionlint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: actionlint
+        run: |
+          bash <(curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash)
+          ./actionlint -color
+
+  gofmt:
+    name: gofmt + tidy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27.5'
+      - name: gofmt
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "::error::these files are not gofmt-clean:"; echo "$unformatted"
+            exit 1
+          fi
+      - name: go.mod is tidy
+        run: |
+          go mod tidy
+          git diff --exit-code go.mod go.sum
+
+  # The generated code under gen/ must be what the .proto produces.
+  proto:
+    name: buf lint + generated code is current
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27.5'
+      - name: install the generators
+        run: |
+          GOBIN="$RUNNER_TEMP/bin" go install github.com/bufbuild/buf/cmd/buf@v1.75.0
+          GOBIN="$RUNNER_TEMP/bin" go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.12
+          GOBIN="$RUNNER_TEMP/bin" go install connectrpc.com/connect/cmd/protoc-gen-connect-go@v1.21.1
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - run: buf lint
+      - run: buf generate
+      - name: gen/ is current
+        run: git diff --exit-code gen/
+
+  govulncheck:
+    name: govulncheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27.5'
+      - name: govulncheck (darwin and linux build graphs)
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          GOOS=darwin CGO_ENABLED=0 govulncheck ./...
+          GOOS=linux CGO_ENABLED=0 govulncheck ./...
+
+  # The request validator is fuzzed for a short while on every change; the
+  # committed corpus under internal/core/testdata/fuzz is replayed by every plain
+  # `go test`.
+  fuzz:
+    name: fuzz FuzzValidate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27.5'
+      - run: CGO_ENABLED=0 go test -fuzz '^FuzzValidate$' -fuzztime 30s ./internal/core/
+
+  # Bomb tests assert a REFUSAL, under a memory ceiling, never against the
+  # runner's whole memory.
+  bombs:
+    name: bombs (GOMEMLIMIT + ulimit -v)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27.5'
+      - name: build the test binaries first, so the limit covers only their run
+        run: |
+          CGO_ENABLED=0 go test -c -o "$RUNNER_TEMP/core.test" ./internal/core/
+          CGO_ENABLED=0 go test -c -o "$RUNNER_TEMP/server.test" ./internal/server/
+      - name: run the bombs
+        run: |
+          ulimit -v 4194304
+          export GOMEMLIMIT=256MiB
+          (cd internal/core && "$RUNNER_TEMP/core.test" -test.run 'Bomb|Huge' -test.v)
+          (cd internal/server && "$RUNNER_TEMP/server.test" -test.run 'Oversized|ConnectionCap' -test.v)
+
+  # The real AppKit lane. The live contention test starts the built daemon, which
+  # puts a panel at the top of the runner's screen. Without a window server the
+  # live tests SKIP and the portable suite still runs.
+  # macos-latest runners are starved: this lane waited well over half an hour for
+  # a runner in go-macos/notch, so its timeout is 60 minutes (notch uses 45).
+  darwin:
+    name: darwin (CGO=0, real AppKit)
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27.5'
+      - run: CGO_ENABLED=0 go vet ./...
+      - name: vet the live test, which only compiles under its tag
+        run: CGO_ENABLED=0 go vet -tags live ./...
+      - run: CGO_ENABLED=0 go build ./...
+      - name: Test (portable)
+        run: CGO_ENABLED=0 go test -count=1 ./...
+
+  cross:
+    name: cross ${{ matrix.goos }}/${{ matrix.goarch }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { goos: linux, goarch: amd64 }
+          - { goos: linux, goarch: arm64 }
+          - { goos: darwin, goarch: amd64 }
+          - { goos: darwin, goarch: arm64 }
+          # The fallback files (peer_other.go, start_other.go) must still compile.
+          - { goos: windows, goarch: amd64 }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27.5'
+      - run: CGO_ENABLED=0 GOOS=${{ matrix.goos }} GOARCH=${{ matrix.goarch }} go build ./...
+      - run: CGO_ENABLED=0 GOOS=${{ matrix.goos }} GOARCH=${{ matrix.goarch }} go vet ./...
+
+  linux:
+    name: linux (portable suite, race)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27.5'
+      - run: go test -race -count=1 ./...
