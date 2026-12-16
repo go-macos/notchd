@@ -54,6 +54,23 @@ func TestHugePNGHeaderRefusedWithoutDecoding(t *testing.T) {
 	}
 }
 
+// TestBombMenuRefused asserts a REFUSAL for a hundred thousand rows, each with
+// the largest icon that passes alone. CI runs it under GOMEMLIMIT and ulimit -v,
+// so a validator that built anything proportional to the request would die.
+func TestBombMenuRefused(t *testing.T) {
+	icon := Icon{PNG: pngBytes(8, 8)}
+	m := make([]MenuItem, 100_000)
+	for i := range m {
+		m[i] = MenuItem{ID: "i", Label: "row", Icon: icon}
+	}
+	if err := ValidateMenu(m); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("err = %v", err)
+	}
+	if err := ValidateMenu([]MenuItem{{ID: "a", Label: strings.Repeat("x", 50<<20)}}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("a 50 MiB label: %v", err)
+	}
+}
+
 func TestTextAndEar(t *testing.T) {
 	ok := EarSpec{Icon: Icon{Symbol: "bolt"}, Text: "82%", Badge: "3"}
 	if err := ValidateEar(ok); err != nil {
