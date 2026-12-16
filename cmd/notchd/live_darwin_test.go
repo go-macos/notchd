@@ -31,7 +31,7 @@ func (s *safeBuf) String() string {
 	return s.b.String()
 }
 
-func waitFor(t *testing.T, b *safeBuf, want string, d time.Duration) {
+func waitLog(t *testing.T, b *safeBuf, want string, d time.Duration) {
 	t.Helper()
 	end := time.Now().Add(d)
 	for time.Now().Before(end) {
@@ -66,7 +66,7 @@ func TestLiveContention(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = daemon.Process.Kill(); _ = daemon.Wait() }()
-	waitFor(t, log, "listening", 10*time.Second)
+	waitLog(t, log, "listening", 10*time.Second)
 
 	client := func(name string) *exec.Cmd {
 		c := exec.Command(app, "ctl", "--socket", sock, "--app", name, "ear", "--side", "left", "--text", name, "--symbol", "star.fill", "--hold", "5m")
@@ -77,11 +77,11 @@ func TestLiveContention(t *testing.T) {
 	}
 	a := client("alpha")
 	defer func() { _ = a.Process.Kill(); _ = a.Wait() }()
-	waitFor(t, log, `L="alpha"`, 10*time.Second)
+	waitLog(t, log, `L="alpha"`, 10*time.Second)
 
 	b := client("beta")
 	defer func() { _ = b.Process.Kill(); _ = b.Wait() }()
-	waitFor(t, log, "opened by beta", 10*time.Second)
+	waitLog(t, log, "opened by beta", 10*time.Second)
 	time.Sleep(500 * time.Millisecond)
 	if strings.Contains(log.String(), `L="beta"`) {
 		t.Fatalf("beta took the ear from an equal-priority owner; log:\n%s", log.String())
@@ -92,15 +92,15 @@ func TestLiveContention(t *testing.T) {
 	if err := n.Run(); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, log, `show "hello"`, 10*time.Second)
-	waitFor(t, log, "trace: hide", 10*time.Second)
+	waitLog(t, log, `show "hello"`, 10*time.Second)
+	waitLog(t, log, "trace: hide", 10*time.Second)
 
 	start := time.Now()
 	if err := a.Process.Kill(); err != nil {
 		t.Fatal(err)
 	}
 	_ = a.Wait()
-	waitFor(t, log, `L="beta"`, 10*time.Second)
+	waitLog(t, log, `L="beta"`, 10*time.Second)
 	t.Logf("alpha killed -> beta's ear shown after %v", time.Since(start))
 
 	start = time.Now()
@@ -108,6 +108,6 @@ func TestLiveContention(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = b.Wait()
-	waitFor(t, log, `L="" R=""`, 10*time.Second)
+	waitLog(t, log, `L="" R=""`, 10*time.Second)
 	t.Logf("beta killed -> ears cleared after %v", time.Since(start))
 }
