@@ -3,6 +3,7 @@ package server_test
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"io"
 	"net"
 	"net/http"
@@ -410,6 +411,29 @@ func TestOversizedRequestIsRefusedBeforeParsing(t *testing.T) {
 	b, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode == 200 || r.a.Sessions() != 0 {
 		t.Fatalf("%d %s", resp.StatusCode, b)
+	}
+}
+
+// The largest legal menu, sent as JSON, must not trip the size cap: its icons
+// grow by 4/3 as base64, and 32 KiB is left for the text.
+func TestLargestLegalMenuFitsTheJSONCap(t *testing.T) {
+	icons := base64.StdEncoding.EncodedLen(core.MaxRequestIcons)
+	if icons+32<<10 > server.MaxRequestBytes {
+		t.Fatalf("%d bytes of base64 icons plus 32 KiB exceed the cap %d", icons, server.MaxRequestBytes)
+	}
+	r := newRig(t, core.Config{})
+	hc := httpClient(r.path)
+	body := `{"sessionId":"` + strings.Repeat("a", icons) + `"}`
+	req, _ := http.NewRequest("POST", "http://localhost/notchd.v1.Notchd/ShowMenu", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := hc.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(resp.Body)
+	if strings.Contains(string(b), "resource_exhausted") {
+		t.Fatalf("a body of %d bytes was refused for its size: %s", len(body), b)
 	}
 }
 

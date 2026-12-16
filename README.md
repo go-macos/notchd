@@ -85,8 +85,8 @@ arbitration. `notchd ctl ear|menu|notify|ping` drives a running daemon by hand.
   uid; its Events stream ends it, and an idle session expires (30 s by default,
   300 s at most), so a crashed client's items disappear. The id is not bound to
   one connection.
-- Request bodies are capped at 320 KiB before parsing (the largest legal menu
-  is 256 KiB of icons plus text); icon bytes and pixel dimensions are checked
+- Request bodies are capped at 384 KiB before parsing (the largest legal menu
+  is 256 KiB of icons, 342 KiB as base64 JSON, plus text); icon bytes and pixel dimensions are checked
   from the PNG header, before any image decode. The other field limits are
   checked right after the message is decoded, so a hostile request of that size
   made of empty menu items can still cost about 25 MB transiently, from a

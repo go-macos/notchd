@@ -16,9 +16,10 @@ import (
 	"github.com/go-macos/notchd/internal/core"
 )
 
-// MaxRequestBytes bounds one request message before it is parsed: the largest
-// legal menu (core.MaxRequestIcons of icons plus text) fits with room to spare.
-const MaxRequestBytes = 320 << 10
+// MaxRequestBytes bounds one request message before it is parsed. The largest
+// legal menu carries core.MaxRequestIcons of PNG, which the JSON encoding
+// (curl) inflates by 4/3 as base64 (349,528 bytes); the rest is text.
+const MaxRequestBytes = 384 << 10
 
 // Service implements notchdv1connect.NotchdHandler on top of an Arbiter.
 type Service struct {
