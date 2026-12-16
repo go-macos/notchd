@@ -1,5 +1,5 @@
-connectrpc.com/connect v1.21.1 h1:h2kacdlzXpZU2OQFSv98xkjYXNUSr/ptxmGVbS/+CRM=
-connectrpc.com/connect v1.21.1/go.mod h1:fhMcVJ5w6r/yTYhnkEbW6+sIF7OZ5Ay7KYgmfebh2ek=
+connectrpc.com/connect/v2 v2.2.0 h1:XAVqW0onPSDdaktOmetX57dihVhpBE6VEtzPgoDgUfw=
+connectrpc.com/connect/v2 v2.2.0/go.mod h1:fdsnNGYs0GgxGFVU/kqQARYcIlfcsJfffEkTFr/LHNg=
 github.com/ebitengine/purego v0.11.3 h1:OB+JLpdm7ioymhyA+6s5kbb/uOuYycAgL8NNTFc5MLg=
 github.com/ebitengine/purego v0.11.3/go.mod h1:DCHPP08djqhNSoTfImcnHYQRZmd0qhakvrozqaEYhGQ=
 github.com/go-hamadryad/hamadryad v0.17.0 h1:+Y3pbroWGjTNEsyul5R/MOWU+guhRNtGfPBb1S8BKH4=

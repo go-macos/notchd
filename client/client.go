@@ -18,7 +18,7 @@ import (
 	"net/http"
 	"time"
 
-	"connectrpc.com/connect"
+	"connectrpc.com/connect/v2"
 
 	"github.com/go-macos/notchd/gen/notchd/v1"
 	"github.com/go-macos/notchd/gen/notchd/v1/notchdv1connect"
