@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"syscall"
 	"testing"
 	"time"
 
@@ -84,7 +83,7 @@ func startDaemonStop(t *testing.T) (*fakeDisplay, string, func()) {
 	var once sync.Once
 	stop := func() {
 		once.Do(func() {
-			if err := syscall.Kill(os.Getpid(), syscall.SIGTERM); err != nil {
+			if err := terminate(); err != nil {
 				t.Error(err)
 			}
 			select {

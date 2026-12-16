@@ -144,16 +144,14 @@ jobs:
           - { goos: darwin, goarch: amd64 }
           - { goos: darwin, goarch: arm64 }
           # The fallback files (peer_other.go, start_other.go) must still compile.
-          - { goos: windows, goarch: amd64, build_only: true }
+          - { goos: windows, goarch: amd64 }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
           go-version: '1.27.5'
       - run: CGO_ENABLED=0 GOOS=${{ matrix.goos }} GOARCH=${{ matrix.goarch }} go build ./...
-      # The tests use syscall.Kill, so vet (which compiles them) is not run on windows.
-      - if: ${{ !matrix.build_only }}
-        run: CGO_ENABLED=0 GOOS=${{ matrix.goos }} GOARCH=${{ matrix.goarch }} go vet ./...
+      - run: CGO_ENABLED=0 GOOS=${{ matrix.goos }} GOARCH=${{ matrix.goarch }} go vet ./...
 
   linux:
     name: linux (portable suite, race)

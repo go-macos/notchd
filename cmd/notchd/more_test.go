@@ -45,6 +45,16 @@ func shortDir(t *testing.T) string {
 	return dir
 }
 
+// terminate sends SIGTERM to this process, as launchd would stop the daemon.
+// Process.Signal (not syscall.Kill) so the test files compile everywhere.
+func terminate() error {
+	p, err := os.FindProcess(os.Getpid())
+	if err != nil {
+		return err
+	}
+	return p.Signal(syscall.SIGTERM)
+}
+
 func waitFor(t *testing.T, what string, ok func() bool) {
 	t.Helper()
 	for i := 0; i < 250; i++ {
@@ -184,7 +194,7 @@ func TestStartRunsTheDaemon(t *testing.T) {
 			if _, err := run(t, "ctl", "--socket", sock, "ear", "--text", "X", "--hold", "100ms"); err != nil {
 				t.Fatal(err)
 			}
-			if err := syscall.Kill(os.Getpid(), syscall.SIGTERM); err != nil {
+			if err := terminate(); err != nil {
 				t.Fatal(err)
 			}
 			select {
