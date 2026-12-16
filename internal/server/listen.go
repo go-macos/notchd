@@ -20,6 +20,13 @@ import (
 // session holds one (its Events stream), and core.Config.MaxSessions is lower.
 const MaxConns = 64
 
+// chmod and remove are seams: the failures they report cannot be provoked on a
+// directory and a socket the daemon just made itself.
+var (
+	chmod  = os.Chmod
+	remove = os.Remove
+)
+
 // ErrRunning means another daemon answers on the socket.
 var ErrRunning = errors.New("notchd is already running on this socket")
 
@@ -40,7 +47,7 @@ func Listen(path string) (net.Listener, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	if err := os.Chmod(dir, 0o700); err != nil {
+	if err := chmod(dir, 0o700); err != nil {
 		return nil, err
 	}
 	if c, err := net.DialTimeout("unix", path, time.Second); err == nil {
@@ -51,7 +58,7 @@ func Listen(path string) (net.Listener, error) {
 		if fi.Mode()&os.ModeSocket == 0 {
 			return nil, fmt.Errorf("%s exists and is not a socket", path)
 		}
-		if err := os.Remove(path); err != nil {
+		if err := remove(path); err != nil {
 			return nil, err
 		}
 	}
@@ -59,7 +66,7 @@ func Listen(path string) (net.Listener, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := os.Chmod(path, 0o600); err != nil {
+	if err := chmod(path, 0o600); err != nil {
 		_ = l.Close()
 		return nil, err
 	}

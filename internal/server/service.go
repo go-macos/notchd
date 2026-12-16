@@ -28,9 +28,7 @@ type Service struct {
 var _ notchdv1connect.NotchdHandler = (*Service)(nil)
 
 func toIcon(i *notchdv1.Icon) core.Icon {
-	if i == nil {
-		return core.Icon{}
-	}
+	// The generated getters are nil-safe: no icon is the empty icon.
 	return core.Icon{PNG: i.GetPng(), Symbol: i.GetSymbol()}
 }
 
@@ -56,10 +54,8 @@ func fail(err error) error {
 // Register opens a session for the calling process.
 func (s *Service) Register(ctx context.Context, r *connect.Request[notchdv1.RegisterRequest]) (*connect.Response[notchdv1.RegisterResponse], error) {
 	peer, _ := PeerFrom(ctx)
-	// An absurd ttl must not overflow the duration: refuse it here.
-	if r.Msg.GetTtlSeconds() > core.MaxTTLSec {
-		return nil, fail(core.ErrInvalid)
-	}
+	// A uint32 of seconds fits a Duration (4.3e18 ns < 9.2e18), and core
+	// refuses anything above MaxTTLSec.
 	id, err := s.A.Register(r.Msg.GetApp(), toIcon(r.Msg.GetIcon()), seconds(r.Msg.GetTtlSeconds()), peer)
 	if err != nil {
 		return nil, fail(err)
@@ -93,9 +89,7 @@ func toItems(in []*notchdv1.MenuItem) []core.MenuItem {
 // ShowMenu queues a menu.
 func (s *Service) ShowMenu(_ context.Context, r *connect.Request[notchdv1.ShowMenuRequest]) (*connect.Response[notchdv1.ShowMenuResponse], error) {
 	m := r.Msg
-	if m.GetTimeoutSeconds() > core.MaxMenuTimeoutSec {
-		return nil, fail(core.ErrInvalid)
-	}
+	// As for the ttl: core refuses a timeout above MaxMenuTimeoutSec.
 	pos, err := s.A.ShowMenu(m.GetSessionId(), toItems(m.GetItems()), seconds(m.GetTimeoutSeconds()))
 	if err != nil {
 		return nil, fail(err)
@@ -138,7 +132,13 @@ func (s *Service) Events(ctx context.Context, r *connect.Request[notchdv1.Events
 		return fail(err)
 	}
 	defer s.A.Detach(id)
-	if err := st.Send(&notchdv1.Event{Event: &notchdv1.Event_Attached{Attached: &notchdv1.Attached{}}}); err != nil {
+	return pump(ctx, ch, st.Send)
+}
+
+// pump sends the Attached event, then each core event, until the context ends,
+// the session closes (Unregister or expiry) or send fails.
+func pump(ctx context.Context, ch <-chan core.Event, send func(*notchdv1.Event) error) error {
+	if err := send(&notchdv1.Event{Event: &notchdv1.Event_Attached{Attached: &notchdv1.Attached{}}}); err != nil {
 		return err
 	}
 	for {
@@ -147,9 +147,9 @@ func (s *Service) Events(ctx context.Context, r *connect.Request[notchdv1.Events
 			return nil
 		case e, ok := <-ch:
 			if !ok {
-				return nil // Unregister or expiry closed the session
+				return nil
 			}
-			if err := st.Send(toEvent(e)); err != nil {
+			if err := send(toEvent(e)); err != nil {
 				return err
 			}
 		}

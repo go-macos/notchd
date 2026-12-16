@@ -267,14 +267,32 @@ func TestErrorCodes(t *testing.T) {
 	if _, err := rpc.ShowMenu(ctx, connect.NewRequest(&notchdv1.ShowMenuRequest{SessionId: "nope", Items: []*notchdv1.MenuItem{{Id: "a", Label: "A"}}})); code(err) != connect.CodeNotFound {
 		t.Fatalf("showmenu: %v", err)
 	}
-	st, err := rpc.Events(ctx, connect.NewRequest(&notchdv1.EventsRequest{SessionId: "nope"}))
+	// Bounded: an Events call for an unknown session that is accepted would
+	// block forever, which must show up as a failure and not as a hang.
+	unknown, cancelU := context.WithTimeout(ctx, 3*time.Second)
+	defer cancelU()
+	st, err := rpc.Events(unknown, connect.NewRequest(&notchdv1.EventsRequest{SessionId: "nope"}))
 	if err == nil {
+		n := 0
 		for st.Receive() {
+			n++
 		}
 		err = st.Err()
+		if n != 0 {
+			t.Fatalf("%d events for an unknown session", n)
+		}
 	}
 	if code(err) != connect.CodeNotFound {
 		t.Fatalf("events: %v", err)
+	}
+	// The limits are inclusive: the cap itself is accepted, one more is not.
+	if r, err := rpc.Register(ctx, connect.NewRequest(&notchdv1.RegisterRequest{App: "edge", TtlSeconds: core.MaxTTLSec})); err != nil {
+		t.Fatalf("ttl at the cap: %v", err)
+	} else if _, err := rpc.Unregister(ctx, connect.NewRequest(&notchdv1.UnregisterRequest{SessionId: r.Msg.SessionId})); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rpc.Register(ctx, connect.NewRequest(&notchdv1.RegisterRequest{App: "edge", TtlSeconds: core.MaxTTLSec + 1})); code(err) != connect.CodeInvalidArgument {
+		t.Fatalf("ttl over the cap: %v", err)
 	}
 
 	reg, err := rpc.Register(ctx, connect.NewRequest(&notchdv1.RegisterRequest{App: "a"}))
@@ -287,16 +305,21 @@ func TestErrorCodes(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer first.Close()
-	eventually(t, "attached", func() bool {
-		st, err := rpc.Events(ctx, connect.NewRequest(&notchdv1.EventsRequest{SessionId: id}))
-		if err != nil {
-			return false
-		}
-		defer st.Close()
+	// A second stream for the same session is refused. A bound on the wait
+	// turns "accepted" into a failure instead of a hang.
+	second, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	if st, err := rpc.Events(second, connect.NewRequest(&notchdv1.EventsRequest{SessionId: id})); err == nil {
 		for st.Receive() {
 		}
-		return code(st.Err()) == connect.CodeAlreadyExists
-	})
+		err = st.Err()
+		st.Close()
+		if code(err) != connect.CodeAlreadyExists {
+			t.Fatalf("second stream: %v", err)
+		}
+	} else if code(err) != connect.CodeAlreadyExists {
+		t.Fatalf("second stream: %v", err)
+	}
 	if _, err := rpc.Register(ctx, connect.NewRequest(&notchdv1.RegisterRequest{App: "b"})); err != nil {
 		t.Fatal(err)
 	}
@@ -308,6 +331,25 @@ func TestErrorCodes(t *testing.T) {
 	}
 	if _, err := rpc.Notify(ctx, connect.NewRequest(&notchdv1.NotifyRequest{SessionId: id, Text: "x"})); code(err) != connect.CodeResourceExhausted {
 		t.Fatalf("rate: %v", err)
+	}
+}
+
+func TestMenuTimeoutBoundary(t *testing.T) {
+	r := newRig(t, core.Config{})
+	ctx := context.Background()
+	rpc := notchdv1connect.NewNotchdClient(httpClient(r.path), "http://notchd")
+	s, err := r.c.Register(ctx, "m", client.Icon{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	items := []*notchdv1.MenuItem{{Id: "a", Label: "A"}}
+	id := s.ID()
+	if _, err := rpc.ShowMenu(ctx, connect.NewRequest(&notchdv1.ShowMenuRequest{SessionId: id, Items: items, TimeoutSeconds: core.MaxMenuTimeoutSec})); err != nil {
+		t.Fatalf("timeout at the cap: %v", err)
+	}
+	if _, err := rpc.ShowMenu(ctx, connect.NewRequest(&notchdv1.ShowMenuRequest{SessionId: id, Items: items, TimeoutSeconds: core.MaxMenuTimeoutSec + 1})); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Fatalf("timeout over the cap: %v", err)
 	}
 }
 
