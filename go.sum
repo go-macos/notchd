@@ -6,8 +6,8 @@ github.com/go-hamadryad/hamadryad v0.17.0 h1:+Y3pbroWGjTNEsyul5R/MOWU+guhRNtGfPB
 github.com/go-hamadryad/hamadryad v0.17.0/go.mod h1:FkgUwFwWMpFbXM/ddrqUSHN+T59F9Y3/0neSiE0tE00=
 github.com/go-macos/appbundle v0.6.0 h1:ra36E8jU2BzvnHsHqqg0r8Uehrs6pM/46PRY8/IaX2c=
 github.com/go-macos/appbundle v0.6.0/go.mod h1:loFPfzr23/uOT2NzxYkYP/emEpOBR/luMU11oCQF92M=
-github.com/go-macos/notch v0.1.0 h1:2NYCGNLhIfQOtklcWly1r2XIsaM3ks8rWUtcYeh7sbg=
-github.com/go-macos/notch v0.1.0/go.mod h1:j1FCIexO3EHHt3b2PT/dpFq+JT4Zw7zyA6cpXGIhCS0=
+github.com/go-macos/notch v0.1.1 h1:sr2sQ2x7sZ4eHGOov47oehoF4cj3nTh2arbMoQJLGLk=
+github.com/go-macos/notch v0.1.1/go.mod h1:j1FCIexO3EHHt3b2PT/dpFq+JT4Zw7zyA6cpXGIhCS0=
 github.com/go-macos/objc v0.13.0 h1:c7dvIpoHa94F8LSol0fXuf58nv++vwen9Z89jEfxAWw=
 github.com/go-macos/objc v0.13.0/go.mod h1:ao+SmTFBrkZdP+488hFTrSFvCtJ36McKKhNNOlcFXrQ=
 github.com/go-macos/servicemanagement v0.3.0 h1:pb2eyd8P9LJdjp9xRGlFCU/qJxB5AEHvDJaPts37kyc=
