@@ -1,0 +1,144 @@
+syntax = "proto3";
+
+// notchd.v1 is the API of the notchd daemon, which alone owns the MacBook
+// notch. A client Registers, gets a session, and everything the session shows
+// disappears when the session ends: Unregister, the Events stream closing
+// (which is what a crash of the client does), or the idle TTL running out.
+package notchd.v1;
+
+option go_package = "github.com/go-macos/notchd/gen/notchd/v1;notchdv1";
+
+// Icon is either PNG bytes or an SF Symbol name, never both. PNG bytes are
+// capped in size and in pixel dimensions before any decoding.
+message Icon {
+  bytes png = 1;
+  string symbol = 2;
+}
+
+enum Side {
+  SIDE_UNSPECIFIED = 0;
+  SIDE_LEFT = 1;
+  SIDE_RIGHT = 2;
+}
+
+message RegisterRequest {
+  // app is a short name ("builder", "backup"); it selects the priority the
+  // user configured for it and is shown in logs.
+  string app = 1;
+  Icon icon = 2;
+  // ttl_seconds is how long the session survives without any call and without
+  // an Events stream. 0 means the default (30), the maximum is 300.
+  uint32 ttl_seconds = 3;
+}
+
+message RegisterResponse {
+  string session_id = 1;
+}
+
+message UnregisterRequest {
+  string session_id = 1;
+}
+
+message Empty {}
+
+// SetEar shows an icon, text and badge in the ear on one side of the notch.
+// A request with no icon, no text and no badge clears the session's ear.
+message SetEarRequest {
+  string session_id = 1;
+  Side side = 2;
+  Icon icon = 3;
+  string text = 4;
+  string badge = 5;
+}
+
+message MenuItem {
+  // id is returned in the menu_selected event. Unique within the menu.
+  string id = 1;
+  string label = 2;
+  Icon icon = 3;
+  // submenu, when not empty, makes the row open a second level; it cannot
+  // nest further and has no submenu of its own.
+  repeated MenuItem submenu = 4;
+  // disabled is the inverse of the spec's "enabled" so that the zero value, as
+  // a JSON caller leaves it out, is an enabled row.
+  bool disabled = 5;
+}
+
+// ShowMenu queues a vertical menu. Only one panel is expanded at a time; the
+// others wait their turn, and a menu that has waited past its deadline is
+// dropped with a dismissed event.
+message ShowMenuRequest {
+  string session_id = 1;
+  repeated MenuItem items = 2;
+  // timeout_seconds is how long the menu stays open once shown. 0 means 30,
+  // the maximum is 120.
+  uint32 timeout_seconds = 3;
+}
+
+message ShowMenuResponse {
+  // position is 0 when the menu is on screen now, otherwise its place in the
+  // queue.
+  uint32 position = 1;
+}
+
+message Progress {
+  // fraction is 0..1.
+  double fraction = 1;
+}
+
+// Notify queues a notification. duration_ms 0 means 4000, the maximum is
+// 60000.
+message NotifyRequest {
+  string session_id = 1;
+  string text = 2;
+  string subtitle = 3;
+  uint32 duration_ms = 4;
+  Progress progress = 5;
+}
+
+message NotifyResponse {
+  uint32 position = 1;
+}
+
+message EventsRequest {
+  string session_id = 1;
+}
+
+message Event {
+  oneof event {
+    MenuSelected menu_selected = 1;
+    Dismissed dismissed = 2;
+    Evicted evicted = 3;
+  }
+}
+
+message MenuSelected {
+  // path is the ids from the top: one id, or the parent id then the child.
+  repeated string path = 1;
+}
+
+// Dismissed says a panel of this session left the screen without a selection.
+message Dismissed {
+  enum Reason {
+    REASON_UNSPECIFIED = 0;
+    REASON_TIMEOUT = 1;
+    REASON_REPLACED = 2;
+    REASON_QUEUE_EXPIRED = 3;
+  }
+  Reason reason = 1;
+}
+
+// Evicted says the session's ear lost its slot to a higher priority app. It is
+// sent once per loss; the ear returns by itself when the higher one leaves.
+message Evicted {
+  Side side = 1;
+}
+
+service Notchd {
+  rpc Register(RegisterRequest) returns (RegisterResponse);
+  rpc Unregister(UnregisterRequest) returns (Empty);
+  rpc SetEar(SetEarRequest) returns (Empty);
+  rpc ShowMenu(ShowMenuRequest) returns (ShowMenuResponse);
+  rpc Notify(NotifyRequest) returns (NotifyResponse);
+  rpc Events(EventsRequest) returns (stream Event);
+}
