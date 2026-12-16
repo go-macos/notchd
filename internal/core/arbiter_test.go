@@ -141,10 +141,16 @@ func TestAStreamReplacesTheTTLAndItsEndEndsTheSession(t *testing.T) {
 	if err := r.a.SetEar(id, Right, EarSpec{Text: "r"}); err != nil {
 		t.Fatal(err)
 	}
+	// Calls on an attached session must not bring the idle timer back.
+	r.clk.advance(time.Hour)
+	if r.a.Sessions() != 1 {
+		t.Fatal("a call on an attached session re-armed the idle timer")
+	}
 	r.a.Detach(id) // the client crashed: its connection closed
 	if r.a.Sessions() != 0 || r.d.panel != nil || r.d.right != nil {
 		t.Fatal("everything the session showed must vanish")
 	}
+	_ = drain(ch) // the menu timed out during the hour: that event is buffered
 	if _, ok := <-ch; ok {
 		t.Fatal("the event channel must be closed")
 	}
@@ -386,6 +392,42 @@ func TestDisplayErrorsAreLoggedNotFatal(t *testing.T) {
 	}
 	if seen < 3 {
 		t.Fatalf("set ears, show and hide errors must all be logged: %v", r.log)
+	}
+}
+
+func TestInternalGuardsAreIdempotent(t *testing.T) {
+	r := newRig(t, Config{})
+	id := r.open("a")
+	other := r.open("b")
+	_, _ = r.a.ShowMenu(other, menu("m"), 0)
+	r.a.mu.Lock()
+	s := r.a.sessions[id]
+	r.a.closeLocked(s)
+	r.a.closeLocked(s) // a second close must change nothing (and not close a channel twice)
+	// emit on a closed session delivers nothing.
+	ghost := &session{closed: true, events: make(chan Event, 1)}
+	r.a.emit(ghost, Event{Kind: EvEvicted})
+	if len(ghost.events) != 0 {
+		t.Error("emit delivered to a closed session")
+	}
+	// finishing a request that is not the current one leaves the screen alone.
+	r.a.finishLocked(&req{s: ghost})
+	showing := r.a.cur != nil
+	r.a.mu.Unlock()
+	if !showing || r.d.panel == nil {
+		t.Fatal("finishing a stale request hid the current panel")
+	}
+	closed := 0
+	for _, l := range r.log {
+		if len(l) > 7 && l[len(l)-6:] == "closed" {
+			closed++
+		}
+	}
+	if closed != 1 {
+		t.Fatalf("closed logged %d times: %v", closed, r.log)
+	}
+	if r.a.perUID[501] != 1 {
+		t.Fatalf("per-uid count %d after a double close", r.a.perUID[501])
 	}
 }
 

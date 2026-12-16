@@ -9,6 +9,13 @@ import (
 
 func TestIconRefusals(t *testing.T) {
 	big := make([]byte, MaxIconBytes+1)
+	heavy := append(pngBytes(8, 8), make([]byte, MaxIconBytes)...) // a valid header, then too many bytes
+	if _, err := ValidateIcon(Icon{PNG: heavy}); !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "larger than") {
+		t.Errorf("heavy png: %v", err)
+	}
+	if _, err := ValidateIcon(Icon{PNG: []byte("GIF89a....")}); err == nil || !strings.Contains(err.Error(), "png:") {
+		t.Errorf("not a png must say so: %v", err)
+	}
 	for name, c := range map[string]struct {
 		icon Icon
 		bad  bool
@@ -101,6 +108,7 @@ func TestMenuRefusals(t *testing.T) {
 		"dup id":        {{ID: "a", Label: "x"}, {ID: "a", Label: "y"}},
 		"no id":         {{Label: "x"}},
 		"long id":       {{ID: strings.Repeat("i", MaxIDBytes+1), Label: "x"}},
+		"id in bytes":   {{ID: strings.Repeat("é", MaxIDBytes/2+1), Label: "x"}}, // few runes, too many bytes
 		"no label":      {{ID: "a"}},
 		"bad icon":      {{ID: "a", Label: "x", Icon: Icon{Symbol: "a b"}}},
 		"submenu bad":   {{ID: "a", Label: "x", Submenu: []MenuItem{{ID: "b"}}}},

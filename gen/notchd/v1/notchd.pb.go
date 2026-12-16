@@ -124,7 +124,7 @@ func (x Dismissed_Reason) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use Dismissed_Reason.Descriptor instead.
 func (Dismissed_Reason) EnumDescriptor() ([]byte, []int) {
-	return file_notchd_v1_notchd_proto_rawDescGZIP(), []int{15, 0}
+	return file_notchd_v1_notchd_proto_rawDescGZIP(), []int{16, 0}
 }
 
 // Icon is either PNG bytes or an SF Symbol name, never both. PNG bytes are
@@ -857,6 +857,7 @@ type Event struct {
 	//	*Event_MenuSelected
 	//	*Event_Dismissed
 	//	*Event_Evicted
+	//	*Event_Attached
 	Event         isEvent_Event `protobuf_oneof:"event"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -926,6 +927,15 @@ func (x *Event) GetEvicted() *Evicted {
 	return nil
 }
 
+func (x *Event) GetAttached() *Attached {
+	if x != nil {
+		if x, ok := x.Event.(*Event_Attached); ok {
+			return x.Attached
+		}
+	}
+	return nil
+}
+
 type isEvent_Event interface {
 	isEvent_Event()
 }
@@ -942,11 +952,56 @@ type Event_Evicted struct {
 	Evicted *Evicted `protobuf:"bytes,3,opt,name=evicted,proto3,oneof"`
 }
 
+type Event_Attached struct {
+	// attached is always the first event: the stream is open and now keeps
+	// the session alive. (It also makes the server send its response headers,
+	// which a streaming client otherwise waits for.)
+	Attached *Attached `protobuf:"bytes,4,opt,name=attached,proto3,oneof"`
+}
+
 func (*Event_MenuSelected) isEvent_Event() {}
 
 func (*Event_Dismissed) isEvent_Event() {}
 
 func (*Event_Evicted) isEvent_Event() {}
+
+func (*Event_Attached) isEvent_Event() {}
+
+type Attached struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Attached) Reset() {
+	*x = Attached{}
+	mi := &file_notchd_v1_notchd_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Attached) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Attached) ProtoMessage() {}
+
+func (x *Attached) ProtoReflect() protoreflect.Message {
+	mi := &file_notchd_v1_notchd_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Attached.ProtoReflect.Descriptor instead.
+func (*Attached) Descriptor() ([]byte, []int) {
+	return file_notchd_v1_notchd_proto_rawDescGZIP(), []int{14}
+}
 
 type MenuSelected struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -958,7 +1013,7 @@ type MenuSelected struct {
 
 func (x *MenuSelected) Reset() {
 	*x = MenuSelected{}
-	mi := &file_notchd_v1_notchd_proto_msgTypes[14]
+	mi := &file_notchd_v1_notchd_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -970,7 +1025,7 @@ func (x *MenuSelected) String() string {
 func (*MenuSelected) ProtoMessage() {}
 
 func (x *MenuSelected) ProtoReflect() protoreflect.Message {
-	mi := &file_notchd_v1_notchd_proto_msgTypes[14]
+	mi := &file_notchd_v1_notchd_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -983,7 +1038,7 @@ func (x *MenuSelected) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MenuSelected.ProtoReflect.Descriptor instead.
 func (*MenuSelected) Descriptor() ([]byte, []int) {
-	return file_notchd_v1_notchd_proto_rawDescGZIP(), []int{14}
+	return file_notchd_v1_notchd_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *MenuSelected) GetPath() []string {
@@ -1003,7 +1058,7 @@ type Dismissed struct {
 
 func (x *Dismissed) Reset() {
 	*x = Dismissed{}
-	mi := &file_notchd_v1_notchd_proto_msgTypes[15]
+	mi := &file_notchd_v1_notchd_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1015,7 +1070,7 @@ func (x *Dismissed) String() string {
 func (*Dismissed) ProtoMessage() {}
 
 func (x *Dismissed) ProtoReflect() protoreflect.Message {
-	mi := &file_notchd_v1_notchd_proto_msgTypes[15]
+	mi := &file_notchd_v1_notchd_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1028,7 +1083,7 @@ func (x *Dismissed) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Dismissed.ProtoReflect.Descriptor instead.
 func (*Dismissed) Descriptor() ([]byte, []int) {
-	return file_notchd_v1_notchd_proto_rawDescGZIP(), []int{15}
+	return file_notchd_v1_notchd_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *Dismissed) GetReason() Dismissed_Reason {
@@ -1049,7 +1104,7 @@ type Evicted struct {
 
 func (x *Evicted) Reset() {
 	*x = Evicted{}
-	mi := &file_notchd_v1_notchd_proto_msgTypes[16]
+	mi := &file_notchd_v1_notchd_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1061,7 +1116,7 @@ func (x *Evicted) String() string {
 func (*Evicted) ProtoMessage() {}
 
 func (x *Evicted) ProtoReflect() protoreflect.Message {
-	mi := &file_notchd_v1_notchd_proto_msgTypes[16]
+	mi := &file_notchd_v1_notchd_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1074,7 +1129,7 @@ func (x *Evicted) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Evicted.ProtoReflect.Descriptor instead.
 func (*Evicted) Descriptor() ([]byte, []int) {
-	return file_notchd_v1_notchd_proto_rawDescGZIP(), []int{16}
+	return file_notchd_v1_notchd_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *Evicted) GetSide() Side {
@@ -1138,12 +1193,15 @@ const file_notchd_v1_notchd_proto_rawDesc = "" +
 	"\bposition\x18\x01 \x01(\rR\bposition\".\n" +
 	"\rEventsRequest\x12\x1d\n" +
 	"\n" +
-	"session_id\x18\x01 \x01(\tR\tsessionId\"\xb6\x01\n" +
+	"session_id\x18\x01 \x01(\tR\tsessionId\"\xe9\x01\n" +
 	"\x05Event\x12>\n" +
 	"\rmenu_selected\x18\x01 \x01(\v2\x17.notchd.v1.MenuSelectedH\x00R\fmenuSelected\x124\n" +
 	"\tdismissed\x18\x02 \x01(\v2\x14.notchd.v1.DismissedH\x00R\tdismissed\x12.\n" +
-	"\aevicted\x18\x03 \x01(\v2\x12.notchd.v1.EvictedH\x00R\aevictedB\a\n" +
-	"\x05event\"\"\n" +
+	"\aevicted\x18\x03 \x01(\v2\x12.notchd.v1.EvictedH\x00R\aevicted\x121\n" +
+	"\battached\x18\x04 \x01(\v2\x13.notchd.v1.AttachedH\x00R\battachedB\a\n" +
+	"\x05event\"\n" +
+	"\n" +
+	"\bAttached\"\"\n" +
 	"\fMenuSelected\x12\x12\n" +
 	"\x04path\x18\x01 \x03(\tR\x04path\"\xa5\x01\n" +
 	"\tDismissed\x123\n" +
@@ -1182,7 +1240,7 @@ func file_notchd_v1_notchd_proto_rawDescGZIP() []byte {
 }
 
 var file_notchd_v1_notchd_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_notchd_v1_notchd_proto_msgTypes = make([]protoimpl.MessageInfo, 17)
+var file_notchd_v1_notchd_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
 var file_notchd_v1_notchd_proto_goTypes = []any{
 	(Side)(0),                 // 0: notchd.v1.Side
 	(Dismissed_Reason)(0),     // 1: notchd.v1.Dismissed.Reason
@@ -1200,9 +1258,10 @@ var file_notchd_v1_notchd_proto_goTypes = []any{
 	(*NotifyResponse)(nil),    // 13: notchd.v1.NotifyResponse
 	(*EventsRequest)(nil),     // 14: notchd.v1.EventsRequest
 	(*Event)(nil),             // 15: notchd.v1.Event
-	(*MenuSelected)(nil),      // 16: notchd.v1.MenuSelected
-	(*Dismissed)(nil),         // 17: notchd.v1.Dismissed
-	(*Evicted)(nil),           // 18: notchd.v1.Evicted
+	(*Attached)(nil),          // 16: notchd.v1.Attached
+	(*MenuSelected)(nil),      // 17: notchd.v1.MenuSelected
+	(*Dismissed)(nil),         // 18: notchd.v1.Dismissed
+	(*Evicted)(nil),           // 19: notchd.v1.Evicted
 }
 var file_notchd_v1_notchd_proto_depIdxs = []int32{
 	2,  // 0: notchd.v1.RegisterRequest.icon:type_name -> notchd.v1.Icon
@@ -1212,28 +1271,29 @@ var file_notchd_v1_notchd_proto_depIdxs = []int32{
 	8,  // 4: notchd.v1.MenuItem.submenu:type_name -> notchd.v1.MenuItem
 	8,  // 5: notchd.v1.ShowMenuRequest.items:type_name -> notchd.v1.MenuItem
 	11, // 6: notchd.v1.NotifyRequest.progress:type_name -> notchd.v1.Progress
-	16, // 7: notchd.v1.Event.menu_selected:type_name -> notchd.v1.MenuSelected
-	17, // 8: notchd.v1.Event.dismissed:type_name -> notchd.v1.Dismissed
-	18, // 9: notchd.v1.Event.evicted:type_name -> notchd.v1.Evicted
-	1,  // 10: notchd.v1.Dismissed.reason:type_name -> notchd.v1.Dismissed.Reason
-	0,  // 11: notchd.v1.Evicted.side:type_name -> notchd.v1.Side
-	3,  // 12: notchd.v1.Notchd.Register:input_type -> notchd.v1.RegisterRequest
-	5,  // 13: notchd.v1.Notchd.Unregister:input_type -> notchd.v1.UnregisterRequest
-	7,  // 14: notchd.v1.Notchd.SetEar:input_type -> notchd.v1.SetEarRequest
-	9,  // 15: notchd.v1.Notchd.ShowMenu:input_type -> notchd.v1.ShowMenuRequest
-	12, // 16: notchd.v1.Notchd.Notify:input_type -> notchd.v1.NotifyRequest
-	14, // 17: notchd.v1.Notchd.Events:input_type -> notchd.v1.EventsRequest
-	4,  // 18: notchd.v1.Notchd.Register:output_type -> notchd.v1.RegisterResponse
-	6,  // 19: notchd.v1.Notchd.Unregister:output_type -> notchd.v1.Empty
-	6,  // 20: notchd.v1.Notchd.SetEar:output_type -> notchd.v1.Empty
-	10, // 21: notchd.v1.Notchd.ShowMenu:output_type -> notchd.v1.ShowMenuResponse
-	13, // 22: notchd.v1.Notchd.Notify:output_type -> notchd.v1.NotifyResponse
-	15, // 23: notchd.v1.Notchd.Events:output_type -> notchd.v1.Event
-	18, // [18:24] is the sub-list for method output_type
-	12, // [12:18] is the sub-list for method input_type
-	12, // [12:12] is the sub-list for extension type_name
-	12, // [12:12] is the sub-list for extension extendee
-	0,  // [0:12] is the sub-list for field type_name
+	17, // 7: notchd.v1.Event.menu_selected:type_name -> notchd.v1.MenuSelected
+	18, // 8: notchd.v1.Event.dismissed:type_name -> notchd.v1.Dismissed
+	19, // 9: notchd.v1.Event.evicted:type_name -> notchd.v1.Evicted
+	16, // 10: notchd.v1.Event.attached:type_name -> notchd.v1.Attached
+	1,  // 11: notchd.v1.Dismissed.reason:type_name -> notchd.v1.Dismissed.Reason
+	0,  // 12: notchd.v1.Evicted.side:type_name -> notchd.v1.Side
+	3,  // 13: notchd.v1.Notchd.Register:input_type -> notchd.v1.RegisterRequest
+	5,  // 14: notchd.v1.Notchd.Unregister:input_type -> notchd.v1.UnregisterRequest
+	7,  // 15: notchd.v1.Notchd.SetEar:input_type -> notchd.v1.SetEarRequest
+	9,  // 16: notchd.v1.Notchd.ShowMenu:input_type -> notchd.v1.ShowMenuRequest
+	12, // 17: notchd.v1.Notchd.Notify:input_type -> notchd.v1.NotifyRequest
+	14, // 18: notchd.v1.Notchd.Events:input_type -> notchd.v1.EventsRequest
+	4,  // 19: notchd.v1.Notchd.Register:output_type -> notchd.v1.RegisterResponse
+	6,  // 20: notchd.v1.Notchd.Unregister:output_type -> notchd.v1.Empty
+	6,  // 21: notchd.v1.Notchd.SetEar:output_type -> notchd.v1.Empty
+	10, // 22: notchd.v1.Notchd.ShowMenu:output_type -> notchd.v1.ShowMenuResponse
+	13, // 23: notchd.v1.Notchd.Notify:output_type -> notchd.v1.NotifyResponse
+	15, // 24: notchd.v1.Notchd.Events:output_type -> notchd.v1.Event
+	19, // [19:25] is the sub-list for method output_type
+	13, // [13:19] is the sub-list for method input_type
+	13, // [13:13] is the sub-list for extension type_name
+	13, // [13:13] is the sub-list for extension extendee
+	0,  // [0:13] is the sub-list for field type_name
 }
 
 func init() { file_notchd_v1_notchd_proto_init() }
@@ -1245,6 +1305,7 @@ func file_notchd_v1_notchd_proto_init() {
 		(*Event_MenuSelected)(nil),
 		(*Event_Dismissed)(nil),
 		(*Event_Evicted)(nil),
+		(*Event_Attached)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -1252,7 +1313,7 @@ func file_notchd_v1_notchd_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_notchd_v1_notchd_proto_rawDesc), len(file_notchd_v1_notchd_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   17,
+			NumMessages:   18,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

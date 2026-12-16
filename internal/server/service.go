@@ -1,0 +1,157 @@
+// Package server exposes the arbiter as the notchd.v1.Notchd service over a
+// Unix socket. connect-go serves the one handler as Connect, gRPC and gRPC-Web
+// (connect-go README: "Handlers ... support the Connect, gRPC, and gRPC-Web
+// protocols"), so curl, grpcurl and a browser client reach the same code.
+package server
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"connectrpc.com/connect"
+
+	"github.com/go-macos/notchd/gen/notchd/v1"
+	"github.com/go-macos/notchd/gen/notchd/v1/notchdv1connect"
+	"github.com/go-macos/notchd/internal/core"
+)
+
+// MaxRequestBytes bounds one request message before it is parsed: the largest
+// legal menu (core.MaxRequestIcons of icons plus text) fits with room to spare.
+const MaxRequestBytes = 512 << 10
+
+// Service implements notchdv1connect.NotchdHandler on top of an Arbiter.
+type Service struct {
+	A *core.Arbiter
+}
+
+var _ notchdv1connect.NotchdHandler = (*Service)(nil)
+
+func toIcon(i *notchdv1.Icon) core.Icon {
+	if i == nil {
+		return core.Icon{}
+	}
+	return core.Icon{PNG: i.GetPng(), Symbol: i.GetSymbol()}
+}
+
+func seconds(n uint32) time.Duration { return time.Duration(n) * time.Second }
+
+// fail maps a core error to the Connect code a client can act on.
+func fail(err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, core.ErrInvalid):
+		return connect.NewError(connect.CodeInvalidArgument, err)
+	case errors.Is(err, core.ErrNotFound):
+		return connect.NewError(connect.CodeNotFound, err)
+	case errors.Is(err, core.ErrExhausted), errors.Is(err, core.ErrRate):
+		return connect.NewError(connect.CodeResourceExhausted, err)
+	case errors.Is(err, core.ErrExists):
+		return connect.NewError(connect.CodeAlreadyExists, err)
+	}
+	return connect.NewError(connect.CodeInternal, err)
+}
+
+// Register opens a session for the calling process.
+func (s *Service) Register(ctx context.Context, r *connect.Request[notchdv1.RegisterRequest]) (*connect.Response[notchdv1.RegisterResponse], error) {
+	peer, _ := PeerFrom(ctx)
+	// An absurd ttl must not overflow the duration: refuse it here.
+	if r.Msg.GetTtlSeconds() > core.MaxTTLSec {
+		return nil, fail(core.ErrInvalid)
+	}
+	id, err := s.A.Register(r.Msg.GetApp(), toIcon(r.Msg.GetIcon()), seconds(r.Msg.GetTtlSeconds()), peer)
+	if err != nil {
+		return nil, fail(err)
+	}
+	return connect.NewResponse(&notchdv1.RegisterResponse{SessionId: id}), nil
+}
+
+// Unregister ends a session and everything it showed.
+func (s *Service) Unregister(_ context.Context, r *connect.Request[notchdv1.UnregisterRequest]) (*connect.Response[notchdv1.Empty], error) {
+	return connect.NewResponse(&notchdv1.Empty{}), fail(s.A.Unregister(r.Msg.GetSessionId()))
+}
+
+// SetEar sets or clears one ear.
+func (s *Service) SetEar(_ context.Context, r *connect.Request[notchdv1.SetEarRequest]) (*connect.Response[notchdv1.Empty], error) {
+	m := r.Msg
+	err := s.A.SetEar(m.GetSessionId(), core.Side(m.GetSide()), core.EarSpec{Icon: toIcon(m.GetIcon()), Text: m.GetText(), Badge: m.GetBadge()})
+	return connect.NewResponse(&notchdv1.Empty{}), fail(err)
+}
+
+func toItems(in []*notchdv1.MenuItem) []core.MenuItem {
+	out := make([]core.MenuItem, 0, len(in))
+	for _, it := range in {
+		out = append(out, core.MenuItem{
+			ID: it.GetId(), Label: it.GetLabel(), Icon: toIcon(it.GetIcon()),
+			Submenu: toItems(it.GetSubmenu()), Disabled: it.GetDisabled(),
+		})
+	}
+	return out
+}
+
+// ShowMenu queues a menu.
+func (s *Service) ShowMenu(_ context.Context, r *connect.Request[notchdv1.ShowMenuRequest]) (*connect.Response[notchdv1.ShowMenuResponse], error) {
+	m := r.Msg
+	if m.GetTimeoutSeconds() > core.MaxMenuTimeoutSec {
+		return nil, fail(core.ErrInvalid)
+	}
+	pos, err := s.A.ShowMenu(m.GetSessionId(), toItems(m.GetItems()), seconds(m.GetTimeoutSeconds()))
+	if err != nil {
+		return nil, fail(err)
+	}
+	return connect.NewResponse(&notchdv1.ShowMenuResponse{Position: uint32(pos)}), nil
+}
+
+// Notify queues a notification.
+func (s *Service) Notify(_ context.Context, r *connect.Request[notchdv1.NotifyRequest]) (*connect.Response[notchdv1.NotifyResponse], error) {
+	m := r.Msg
+	var frac *float64
+	if m.GetProgress() != nil {
+		f := m.GetProgress().GetFraction()
+		frac = &f
+	}
+	pos, err := s.A.Notify(m.GetSessionId(), m.GetText(), m.GetSubtitle(), m.GetDurationMs(), frac)
+	if err != nil {
+		return nil, fail(err)
+	}
+	return connect.NewResponse(&notchdv1.NotifyResponse{Position: uint32(pos)}), nil
+}
+
+func toEvent(e core.Event) *notchdv1.Event {
+	switch e.Kind {
+	case core.EvMenuSelected:
+		return &notchdv1.Event{Event: &notchdv1.Event_MenuSelected{MenuSelected: &notchdv1.MenuSelected{Path: e.Path}}}
+	case core.EvEvicted:
+		return &notchdv1.Event{Event: &notchdv1.Event_Evicted{Evicted: &notchdv1.Evicted{Side: notchdv1.Side(e.Side)}}}
+	}
+	return &notchdv1.Event{Event: &notchdv1.Event_Dismissed{Dismissed: &notchdv1.Dismissed{Reason: notchdv1.Dismissed_Reason(e.Reason)}}}
+}
+
+// Events streams what happens to a session. Holding the stream open is what
+// keeps the session alive: when it ends, for whatever reason (the client
+// returned, crashed, or lost its connection), the session ends with it.
+func (s *Service) Events(ctx context.Context, r *connect.Request[notchdv1.EventsRequest], st *connect.ServerStream[notchdv1.Event]) error {
+	id := r.Msg.GetSessionId()
+	ch, err := s.A.Attach(id)
+	if err != nil {
+		return fail(err)
+	}
+	defer s.A.Detach(id)
+	if err := st.Send(&notchdv1.Event{Event: &notchdv1.Event_Attached{Attached: &notchdv1.Attached{}}}); err != nil {
+		return err
+	}
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case e, ok := <-ch:
+			if !ok {
+				return nil // Unregister or expiry closed the session
+			}
+			if err := st.Send(toEvent(e)); err != nil {
+				return err
+			}
+		}
+	}
+}

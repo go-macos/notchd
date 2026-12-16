@@ -260,7 +260,7 @@ func (a *Arbiter) armTTL(s *session) {
 	s.ttlTimer = a.cfg.Clock.AfterFunc(s.ttl, func() {
 		a.mu.Lock()
 		defer a.mu.Unlock()
-		if !s.closed && !s.attached {
+		if !s.closed { // an attached session never has this timer armed
 			a.cfg.Log("session %s expired", s.id[:8])
 			a.closeLocked(s)
 		}

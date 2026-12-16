@@ -109,8 +109,14 @@ message Event {
     MenuSelected menu_selected = 1;
     Dismissed dismissed = 2;
     Evicted evicted = 3;
+    // attached is always the first event: the stream is open and now keeps
+    // the session alive. (It also makes the server send its response headers,
+    // which a streaming client otherwise waits for.)
+    Attached attached = 4;
   }
 }
+
+message Attached {}
 
 message MenuSelected {
   // path is the ids from the top: one id, or the parent id then the child.
