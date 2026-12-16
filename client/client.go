@@ -137,24 +137,23 @@ func (c *Client) Register(ctx context.Context, app string, ic Icon) (*Session, e
 	}
 	sctx, cancel := context.WithCancel(context.Background())
 	st, err := c.rpc.Events(sctx, connect.NewRequest(&notchdv1.EventsRequest{SessionId: resp.Msg.SessionId}))
-	if err != nil {
-		cancel()
-		return nil, err
-	}
 	s := &Session{c: c, id: resp.Msg.SessionId, events: make(chan Event, 16), cancel: cancel}
 	// The first event says the stream is attached; wait for it so that a
-	// returned session is already held alive by its stream.
-	if !st.Receive() {
-		err := st.Err()
-		_ = st.Close()
-		cancel()
-		if err == nil {
-			err = errors.New("notchd: event stream ended before it attached")
-		}
-		return nil, err
+	// returned session is already held alive by its stream. connect-go reports
+	// a transport failure here, on the first Receive, not from the call above.
+	if err == nil && st.Receive() {
+		go s.pump(st)
+		return s, nil
 	}
-	go s.pump(st)
-	return s, nil
+	if err == nil {
+		err = st.Err()
+		_ = st.Close()
+	}
+	cancel()
+	if err == nil {
+		err = errors.New("notchd: event stream ended before it attached")
+	}
+	return nil, err
 }
 
 func (s *Session) pump(st *connect.ServerStreamForClient[notchdv1.Event]) {
