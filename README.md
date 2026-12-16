@@ -64,7 +64,7 @@ arbitration. `notchd ctl ear|menu|notify|ping` drives a running daemon by hand.
   takes an occupied ear.
 - Each session has a rate limit.
 
-## Limits (all enforced before anything is decoded)
+## Limits
 
 | What | Cap |
 | --- | --- |
@@ -81,9 +81,17 @@ arbitration. `notchd ctl ear|menu|notify|ping` drives a running daemon by hand.
 - Caller identity comes from peer credentials (`LOCAL_PEERCRED`, `LOCAL_PEERPID`,
   `SOL_LOCAL` in the SDK header `sys/un.h`, lines 85-89); only the daemon's own
   uid is served.
-- A session is bound to its connection; a crashed client's items disappear.
-- Request bodies are capped before parsing, icon bytes and pixel dimensions
-  before decoding.
+- A session is identified by an unguessable id and owned by the registering
+  uid; its Events stream ends it, and an idle session expires (30 s by default,
+  300 s at most), so a crashed client's items disappear. The id is not bound to
+  one connection.
+- Request bodies are capped at 320 KiB before parsing (the largest legal menu
+  is 256 KiB of icons plus text); icon bytes and pixel dimensions are checked
+  from the PNG header, before any image decode. The other field limits are
+  checked right after the message is decoded, so a hostile request of that size
+  made of empty menu items can still cost about 25 MB transiently, from a
+  same-uid caller (a known limitation of v0.1.0: a decode-time item cap needs
+  a per-method limit).
 - `FuzzValidate` (corpus under `internal/core/testdata/fuzz`) and the bomb tests
   (100k menu rows, a 50 MiB label, a PNG header claiming a 2-billion-pixel
   bitmap, an oversized body, a connection flood) assert a **refusal**; CI runs

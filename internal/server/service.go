@@ -18,7 +18,7 @@ import (
 
 // MaxRequestBytes bounds one request message before it is parsed: the largest
 // legal menu (core.MaxRequestIcons of icons plus text) fits with room to spare.
-const MaxRequestBytes = 512 << 10
+const MaxRequestBytes = 320 << 10
 
 // Service implements notchdv1connect.NotchdHandler on top of an Arbiter.
 type Service struct {

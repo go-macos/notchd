@@ -195,6 +195,28 @@ func TestEarArbitrationByPriority(t *testing.T) {
 	}
 }
 
+// An owner refreshing its own ear (a badge, a percentage) must keep it against
+// an equal-priority session that is waiting: otherwise two such apps would
+// evict each other forever.
+func TestRefreshingAnEarKeepsIt(t *testing.T) {
+	r := newRig(t, Config{DefaultPriority: 1})
+	a, b := r.open("a"), r.open("b")
+	aEv, _ := r.a.Attach(a)
+	for _, c := range []struct {
+		id, text string
+	}{{a, "a1"}, {b, "b"}, {a, "a2"}} {
+		if err := r.a.SetEar(c.id, Left, EarSpec{Text: c.text}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if r.d.left.Text != "a2" {
+		t.Fatalf("the owner's refresh lost the ear: %v", r.d.left)
+	}
+	if got := drain(aEv); len(got) != 0 {
+		t.Fatalf("the owner was told it lost the ear: %v", got)
+	}
+}
+
 func TestPanelQueueIsOneAtATimeAndPrioritised(t *testing.T) {
 	r := newRig(t, Config{Priorities: map[string]int{"vip": 5}})
 	a, b, vip := r.open("a"), r.open("b"), r.open("vip")

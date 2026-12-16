@@ -396,9 +396,13 @@ func (a *Arbiter) SetEar(id string, side Side, e EarSpec) error {
 	if e.Empty() {
 		s.ears[side] = nil
 	} else {
-		a.seq++
+		// Updating an ear already held keeps its place in line: a refresh must
+		// not lose the ear to an equal-priority session that is waiting.
+		if s.ears[side] == nil {
+			a.seq++
+			s.earSeq[side] = a.seq
+		}
 		s.ears[side] = &e
-		s.earSeq[side] = a.seq
 	}
 	a.recomputeEars()
 	return nil
