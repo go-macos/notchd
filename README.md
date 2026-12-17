@@ -44,7 +44,32 @@ The wire contract is [`proto/notchd/v1/notchd.proto`](proto/notchd/v1/notchd.pro
 `Register`, `Unregister`, `SetEar`, `ShowMenu`, `Notify`, and the server stream
 `Events` (its first event is always `attached`).
 
-## Run it
+## Install it: the disk image
+
+Every release carries `Notchd-<tag>-arm64.dmg` (Apple silicon) and
+`Notchd-<tag>-amd64.dmg` (Intel), each with a `.sha256` beside it. Open the
+image, drag Notchd to Applications, open it. There is no root helper and no
+installer: it is a per-user program.
+
+The first launch registers Notchd as a login item (SMAppService, best effort:
+a refusal is printed on stderr and the daemon still runs) and starts the
+daemon. It has no Dock tile and no menu-bar item (`LSUIElement`). The command
+line client of an installed copy is
+`/Applications/Notchd.app/Contents/MacOS/Notchd ctl ping`.
+
+The images are built in CI from the tag, on Linux, in pure Go
+(`internal/release/mkdmg`), and are reproducible: check out the tag, build the
+darwin executable with the flags of `.github/workflows/release.yml`, run
+`go run ./internal/release/mkdmg` under `umask 022`, and the SHA-256 is the
+published one. **The app is not signed with a Developer ID** (the project has
+none), so Gatekeeper refuses a downloaded copy the first time. On macOS 14 and
+earlier, right-click Notchd.app, choose Open, then Open again. On macOS 15 and
+later that override is gone: try to open it once, then System Settings, Privacy
+& Security, Open Anyway. On any version you can instead remove the quarantine
+flag with `xattr -d com.apple.quarantine /Applications/Notchd.app`. Check the
+download with `shasum -a 256 -c Notchd-<tag>-arm64.dmg.sha256`.
+
+## Run it from source
 
 ```sh
 go install github.com/go-macos/notchd/cmd/notchd@latest

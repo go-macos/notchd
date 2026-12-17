@@ -47,30 +47,36 @@ func startCmd() *cobra.Command {
 		Short: "Run the daemon: own the notch and serve the socket",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			p, err := loadPriorities(prios)
-			if err != nil {
-				return err
-			}
-			if socket == "" {
-				if socket, err = server.SocketPath(); err != nil {
-					return err
-				}
-			}
-			return runStart(func(d core.Display) error {
-				cfg := core.Config{Priorities: p}
-				if trace {
-					w := cmd.ErrOrStderr()
-					d = traceDisplay{Display: d, w: w}
-					cfg.Log = func(f string, a ...any) { fmt.Fprintf(w, "log: "+f+"\n", a...) }
-				}
-				return serve(cmd, socket, d, cfg)
-			})
+			return runDaemon(cmd, socket, prios, trace)
 		},
 	}
 	c.Flags().StringVar(&socket, "socket", "", "socket path (default: under the user config directory)")
 	c.Flags().StringVar(&prios, "priorities", "", "JSON file {\"app\": priority} for ear arbitration")
 	c.Flags().BoolVar(&trace, "trace", false, "log every session and display call to stderr")
 	return c
+}
+
+// runDaemon loads the priorities, resolves the socket and runs the daemon on
+// the display loop. An empty socket is the default one.
+func runDaemon(cmd *cobra.Command, socket, prios string, trace bool) error {
+	p, err := loadPriorities(prios)
+	if err != nil {
+		return err
+	}
+	if socket == "" {
+		if socket, err = server.SocketPath(); err != nil {
+			return err
+		}
+	}
+	return runStart(func(d core.Display) error {
+		cfg := core.Config{Priorities: p}
+		if trace {
+			w := cmd.ErrOrStderr()
+			d = traceDisplay{Display: d, w: w}
+			cfg.Log = func(f string, a ...any) { fmt.Fprintf(w, "log: "+f+"\n", a...) }
+		}
+		return serve(cmd, socket, d, cfg)
+	})
 }
 
 // serve runs the service on socket until SIGINT or SIGTERM.

@@ -28,6 +28,24 @@ func RootCmd() *cobra.Command {
 		Version:       Version,
 		SilenceUsage:  true,
 		SilenceErrors: true,
+		Args:          cobra.NoArgs,
+		// Launched with no arguments: from Finder, from the login item, or by
+		// hand. Inside notchd.app that is "run the daemon"; anywhere else it is
+		// the help, because a bare executable has no login registration to make.
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			if _, ok := runningBundle(); !ok {
+				return cmd.Help()
+			}
+			// First launch registers the login item; a failure (an unsigned
+			// build refused, or approval pending) must not stop the daemon.
+			svc := mainApp()
+			if err := svc.Register(); err != nil {
+				fmt.Fprintln(cmd.ErrOrStderr(), "notchd: login item:", err)
+			} else if st, err := svc.Status(); err == nil {
+				fmt.Fprintln(cmd.ErrOrStderr(), "notchd: login item:", st)
+			}
+			return runDaemon(cmd, "", "", false)
+		},
 	}
 	root.AddCommand(startCmd(), ctlCmd(), bundleCmd(), loginCmd())
 	return root
