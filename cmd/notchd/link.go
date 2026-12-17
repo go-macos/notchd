@@ -13,6 +13,15 @@ import (
 // machine.
 var userHome = os.UserHomeDir
 
+// Seams over the file system calls whose failure is a matter of the machine,
+// replaced by tests.
+var (
+	mkdirAll = os.MkdirAll
+	readlink = os.Readlink
+	symlink  = os.Symlink
+	rename   = os.Rename
+)
+
 // linkResult says what ensureLink did, for the log line.
 type linkResult string
 
@@ -41,7 +50,7 @@ func ensureLink(bundlePath string) (linkResult, error) {
 	link := filepath.Join(dir, exeName)
 	target := filepath.Join(bundlePath, "Contents", "MacOS", exeName)
 
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := mkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
 	result := linkCreated
@@ -53,7 +62,7 @@ func ensureLink(bundlePath string) (linkResult, error) {
 	case fi.Mode()&fs.ModeSymlink == 0:
 		return "", fmt.Errorf("%s is not a link; left alone", link)
 	default:
-		old, err := os.Readlink(link)
+		old, err := readlink(link)
 		if err != nil {
 			return "", err
 		}
@@ -73,10 +82,10 @@ func ensureLink(bundlePath string) (linkResult, error) {
 	// there is no moment with no link and no half-written one.
 	tmp := filepath.Join(dir, fmt.Sprintf(".%s.tmp-%d", exeName, os.Getpid()))
 	_ = os.Remove(tmp)
-	if err := os.Symlink(target, tmp); err != nil {
+	if err := symlink(target, tmp); err != nil {
 		return "", err
 	}
-	if err := os.Rename(tmp, link); err != nil {
+	if err := rename(tmp, link); err != nil {
 		_ = os.Remove(tmp)
 		return "", err
 	}

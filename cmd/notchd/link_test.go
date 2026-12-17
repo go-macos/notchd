@@ -163,6 +163,46 @@ func TestEnsureLinkNeverOverwritesWhatIsNotOurs(t *testing.T) {
 	}
 }
 
+// TestEnsureLinkSyscallFailures forces each file system call to fail in turn:
+// the error is returned, and no temporary link is left behind.
+func TestEnsureLinkSyscallFailures(t *testing.T) {
+	boom := errors.New("boom")
+	oldMk, oldRl, oldSy, oldRn := mkdirAll, readlink, symlink, rename
+	t.Cleanup(func() { mkdirAll, readlink, symlink, rename = oldMk, oldRl, oldSy, oldRn })
+
+	cases := map[string]struct {
+		stale bool // a stale Notchd link is planted first, so readlink is reached
+		force func()
+	}{
+		"mkdir":    {force: func() { mkdirAll = func(string, os.FileMode) error { return boom } }},
+		"readlink": {stale: true, force: func() { readlink = func(string) (string, error) { return "", boom } }},
+		"symlink":  {force: func() { symlink = func(string, string) error { return boom } }},
+		"rename":   {force: func() { rename = func(string, string) error { return boom } }},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			mkdirAll, readlink, symlink, rename = oldMk, oldRl, oldSy, oldRn
+			home, link, bundle := linkFixture(t)
+			dir := prepareDir(t, home)
+			if tc.stale {
+				if err := os.Symlink("/Gone/Notchd.app/Contents/MacOS/Notchd", link); err != nil {
+					t.Fatal(err)
+				}
+			}
+			tc.force()
+			if _, err := ensureLink(bundle); !errors.Is(err, boom) {
+				t.Fatalf("err = %v; want boom", err)
+			}
+			ents, _ := os.ReadDir(dir)
+			for _, e := range ents {
+				if strings.HasPrefix(e.Name(), ".notchd.tmp") {
+					t.Errorf("temporary link %s left behind", e.Name())
+				}
+			}
+		})
+	}
+}
+
 func TestEnsureLinkFailures(t *testing.T) {
 	t.Run("no home", func(t *testing.T) {
 		old := userHome
