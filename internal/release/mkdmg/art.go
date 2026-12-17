@@ -21,12 +21,13 @@ const (
 	linkX, linkY = 440, 190
 )
 
+// pngEncode is the encoder, a seam so a test can make it fail.
+var pngEncode = png.Encode
+
 func encode(img image.Image) ([]byte, error) {
 	var b bytes.Buffer
-	if err := png.Encode(&b, img); err != nil {
-		return nil, err
-	}
-	return b.Bytes(), nil
+	err := pngEncode(&b, img)
+	return b.Bytes(), err
 }
 
 // iconPNG draws the application's icon at size x size: a dark rounded square
@@ -39,9 +40,8 @@ func iconPNG(size int) ([]byte, error) {
 	inside := func(x, y float64) bool {
 		// A rounded square inset by 6% of the size.
 		lo, hi := s*0.06, s*0.94
-		if x < lo || x > hi || y < lo || y > hi {
-			return false
-		}
+		// Outside [lo,hi] the clamped centre is at least radius away, so the
+		// distance test below already refuses the point.
 		cx := clamp(x, lo+radius, hi-radius)
 		cy := clamp(y, lo+radius, hi-radius)
 		dx, dy := x-cx, y-cy

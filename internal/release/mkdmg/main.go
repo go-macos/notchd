@@ -1,7 +1,7 @@
 // Command mkdmg packages a cross-compiled notchd executable as Notchd.app
 // inside a drag-to-install disk image, and writes the image's SHA-256 beside
 // it. Everything is pure Go, so a Linux CI job produces it; the image is a
-// function of its inputs (executable, version), which release_test.go proves
+// function of its inputs (executable, version), which main_test.go proves
 // by building twice.
 //
 //	mkdmg --exe notchd-arm64 --version v0.2.0 --out dist/Notchd-v0.2.0-arm64.dmg
@@ -12,7 +12,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -67,6 +66,17 @@ func RootCmd() *cobra.Command {
 	return cmd
 }
 
+// sequence runs the steps in order and returns the first error: the one place
+// a failure of the build is turned into an early return.
+func sequence(steps ...func() error) error {
+	for _, s := range steps {
+		if err := s(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // build writes the image and its checksum file and returns the checksum.
 func build(exe, version, out string) (string, error) {
 	switch {
@@ -77,86 +87,63 @@ func build(exe, version, out string) (string, error) {
 	case !strings.HasSuffix(out, ".dmg"):
 		return "", errors.New("--out is required and must end in .dmg")
 	}
-	if _, err := os.Stat(exe); err != nil {
-		return "", err
-	}
-	outAbs, err := filepath.Abs(out)
-	if err != nil {
-		return "", err
-	}
-	if err := os.MkdirAll(filepath.Dir(outAbs), 0o755); err != nil {
-		return "", err
-	}
-	// The work directory sits beside the output, in the caller's tree.
-	work, err := os.MkdirTemp(filepath.Dir(outAbs), ".mkdmg-")
-	if err != nil {
-		return "", err
-	}
-	defer os.RemoveAll(work)
+	var (
+		outAbs, work, sum string
+		icon, bg          []byte
+		bundle            appbundle.Bundle
+	)
+	bgPath := func() string { return filepath.Join(work, "background.png") }
+	volIcon := func() string { return filepath.Join(work, "volume.icns") }
 
-	icon, err := icns()
-	if err != nil {
-		return "", err
-	}
-	bundle, err := appbundle.Build(appbundle.Spec{
-		Dir:        work,
-		Name:       appName,
-		Identifier: identifier,
-		Version:    strings.TrimPrefix(version, "v"),
-		Executable: exe,
-		Accessory:  true,
-		Icon:       icon,
-	})
-	if err != nil {
-		return "", err
-	}
-
-	bg, err := backgroundPNG()
-	if err != nil {
-		return "", err
-	}
-	bgPath := filepath.Join(work, "background.png")
-	if err := os.WriteFile(bgPath, bg, 0o644); err != nil {
-		return "", err
-	}
-	volIcon := filepath.Join(work, "volume.icns")
-	if err := os.WriteFile(volIcon, icon, 0o644); err != nil {
-		return "", err
-	}
-	if err := stamp(bundle.Path); err != nil {
-		return "", err
-	}
-	_ = os.Chtimes(bgPath, epoch, epoch)
-	_ = os.Chtimes(volIcon, epoch, epoch)
-
-	if err := os.Remove(outAbs); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return "", err
-	}
-	err = appdmg.Build(appdmg.Spec{
-		Output:     outAbs,
-		VolumeName: appName,
-		App:        bundle.Path,
-		Background: bgPath,
-		VolumeIcon: volIcon,
-		Positions: map[string]appdmg.Point{
-			appName + ".app": {X: appX, Y: appY},
-			"Applications":   {X: linkX, Y: linkY},
+	// RemoveAll of the empty path, when no work directory was made, is a no-op.
+	defer func() { _ = os.RemoveAll(work) }()
+	err := sequence(
+		func() error { _, err := os.Stat(exe); return err },
+		func() (err error) { outAbs, err = filepath.Abs(out); return },
+		func() error { return os.MkdirAll(filepath.Dir(outAbs), 0o755) },
+		// The work directory sits beside the output, in the caller's tree.
+		func() (err error) { work, err = os.MkdirTemp(filepath.Dir(outAbs), ".mkdmg-"); return },
+		func() (err error) { icon, err = icns(); return },
+		func() (err error) {
+			bundle, err = appbundle.Build(appbundle.Spec{
+				Dir:        work,
+				Name:       appName,
+				Identifier: identifier,
+				Version:    strings.TrimPrefix(version, "v"),
+				Executable: exe,
+				Accessory:  true,
+				Icon:       icon,
+			})
+			return
 		},
-		ApplicationsLink: true,
-		Time:             epoch,
-	})
-	if err != nil {
-		return "", err
-	}
-	sum, err := sha256File(outAbs)
-	if err != nil {
-		return "", err
-	}
-	line := sum + "  " + filepath.Base(outAbs) + "\n"
-	if err := os.WriteFile(outAbs+".sha256", []byte(line), 0o644); err != nil {
-		return "", err
-	}
-	return sum, nil
+		func() (err error) { bg, err = backgroundPNG(); return },
+		func() error { return os.WriteFile(bgPath(), bg, 0o644) },
+		func() error { return os.WriteFile(volIcon(), icon, 0o644) },
+		func() error { return stamp(bundle.Path) },
+		func() error { return stampFiles(bgPath(), volIcon()) },
+		func() error { return removeIfExists(outAbs) },
+		func() error {
+			return appdmg.Build(appdmg.Spec{
+				Output:     outAbs,
+				VolumeName: appName,
+				App:        bundle.Path,
+				Background: bgPath(),
+				VolumeIcon: volIcon(),
+				Positions: map[string]appdmg.Point{
+					appName + ".app": {X: appX, Y: appY},
+					"Applications":   {X: linkX, Y: linkY},
+				},
+				ApplicationsLink: true,
+				Time:             epoch,
+			})
+		},
+		func() (err error) { sum, err = sha256File(outAbs); return },
+		func() error {
+			line := sum + "  " + filepath.Base(outAbs) + "\n"
+			return os.WriteFile(outAbs+".sha256", []byte(line), 0o644)
+		},
+	)
+	return sum, err
 }
 
 // icns packs the drawn icon at the sizes the system asks for.
@@ -175,22 +162,30 @@ func icns() ([]byte, error) {
 // stamp gives every file under dir the same modification time.
 func stamp(dir string) error {
 	return filepath.WalkDir(dir, func(p string, _ fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		return os.Chtimes(p, epoch, epoch)
+		return errors.Join(err, os.Chtimes(p, epoch, epoch))
 	})
 }
 
+// stampFiles gives each named file the epoch.
+func stampFiles(paths ...string) error {
+	var errs []error
+	for _, p := range paths {
+		errs = append(errs, os.Chtimes(p, epoch, epoch))
+	}
+	return errors.Join(errs...)
+}
+
+// removeIfExists removes p; a path that is already absent is not an error.
+func removeIfExists(p string) error {
+	err := os.Remove(p)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	return err
+}
+
 func sha256File(p string) (string, error) {
-	f, err := os.Open(p)
-	if err != nil {
-		return "", err
-	}
-	defer f.Close()
-	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(h.Sum(nil)), nil
+	b, err := os.ReadFile(p)
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:]), err
 }
