@@ -16,6 +16,8 @@ const Identifier = "io.github.go-macos.notchd"
 var (
 	executable = os.Executable
 	mainApp    = func() loginService { return servicemanagement.MainApp() }
+	// runningBundle says whether this process is the executable of a .app.
+	runningBundle = appbundle.Running
 )
 
 // loginService is the part of servicemanagement.Service that login drives.

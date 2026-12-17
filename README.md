@@ -44,7 +44,26 @@ The wire contract is [`proto/notchd/v1/notchd.proto`](proto/notchd/v1/notchd.pro
 `Register`, `Unregister`, `SetEar`, `ShowMenu`, `Notify`, and the server stream
 `Events` (its first event is always `attached`).
 
-## Run it
+## Install it: the disk image
+
+Every release carries `Notchd-<tag>-arm64.dmg` (Apple silicon) and
+`Notchd-<tag>-amd64.dmg` (Intel), each with a `.sha256` beside it. Open the
+image, drag Notchd to Applications, open it. There is no root helper and no
+installer: it is a per-user program.
+
+The first launch registers Notchd as a login item (SMAppService, best effort:
+a refusal is printed on stderr and the daemon still runs) and starts the
+daemon. It has no Dock tile and no menu-bar item (`LSUIElement`).
+
+The images are built in CI from the tag, on Linux, in pure Go
+(`internal/release/mkdmg`), and are reproducible: rebuilding a tag gives the
+same SHA-256. **The app is not signed with a Developer ID** (the project has
+none), so Gatekeeper refuses a downloaded copy the first time: right-click
+Notchd.app, choose Open, then Open again; or remove the quarantine flag with
+`xattr -d com.apple.quarantine /Applications/Notchd.app`. Check the download
+with `shasum -a 256 -c Notchd-<tag>-arm64.dmg.sha256`.
+
+## Run it from source
 
 ```sh
 go install github.com/go-macos/notchd/cmd/notchd@latest

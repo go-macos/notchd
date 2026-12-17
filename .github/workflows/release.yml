@@ -1,0 +1,54 @@
+name: release
+
+# A published release gets Notchd.app, packaged as a drag-to-install .dmg for
+# each architecture, and a SHA-256 beside each. Pure Go end to end
+# (CGO_ENABLED=0, purego), so an ubuntu runner builds it: there is no macOS
+# runner to starve and no secret beyond the job's own GITHUB_TOKEN.
+#
+# The .app is NOT signed with a Developer ID (there is none); the README says
+# what Gatekeeper asks of the person installing it.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'existing release tag to (re)build the assets for, e.g. v0.2.0'
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  dmg:
+    name: dmg
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.release.tag_name || inputs.tag }}
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27.5'
+      - name: build one image per architecture
+        run: |
+          set -eu
+          mkdir -p dist
+          for arch in arm64 amd64; do
+            CGO_ENABLED=0 GOOS=darwin GOARCH="$arch" go build -trimpath -buildvcs=false \
+              -ldflags "-s -w -X main.Version=${TAG}" -o "dist/notchd-${arch}" ./cmd/notchd
+            go run ./internal/release/mkdmg --exe "dist/notchd-${arch}" --version "${TAG}" \
+              --out "dist/Notchd-${TAG}-${arch}.dmg"
+            rm "dist/notchd-${arch}"
+          done
+          ls -l dist
+      - name: attach to the release
+        run: gh release upload "${TAG}" dist/* --clobber --repo "${GITHUB_REPOSITORY}"
