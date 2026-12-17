@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func fakeExe(t *testing.T, body string) string {
@@ -69,6 +70,11 @@ func TestBuildIsReproducible(t *testing.T) {
 	exe := fakeExe(t, "#!/bin/sh\necho hi\n")
 	var sums [2]string
 	for i := range sums {
+		// HFS+ dates have one-second resolution: a wall-clock leak shows
+		// only when the two builds fall in different seconds.
+		if i > 0 {
+			time.Sleep(1100 * time.Millisecond)
+		}
 		dmg := filepath.Join(t.TempDir(), "n.dmg")
 		if _, err := run(t, "--exe", exe, "--version", "v1.2.3", "--out", dmg); err != nil {
 			t.Fatal(err)
