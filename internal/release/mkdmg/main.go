@@ -25,6 +25,7 @@ import (
 
 const (
 	appName    = "Notchd"
+	exeName    = "notchd"
 	identifier = "io.github.go-macos.notchd"
 )
 
@@ -106,13 +107,15 @@ func build(exe, version, out string) (string, error) {
 		func() (err error) { icon, err = icns(); return },
 		func() (err error) {
 			bundle, err = appbundle.Build(appbundle.Spec{
-				Dir:        work,
-				Name:       appName,
-				Identifier: identifier,
-				Version:    strings.TrimPrefix(version, "v"),
-				Executable: exe,
-				Accessory:  true,
-				Icon:       icon,
+				Dir:  work,
+				Name: appName,
+				// The Finder says Notchd; the command line says notchd.
+				ExecutableName: exeName,
+				Identifier:     identifier,
+				Version:        strings.TrimPrefix(version, "v"),
+				Executable:     exe,
+				Accessory:      true,
+				Icon:           icon,
 			})
 			return
 		},

@@ -34,8 +34,16 @@ func RootCmd() *cobra.Command {
 		// hand. Inside notchd.app that is "run the daemon"; anywhere else it is
 		// the help, because a bare executable has no login registration to make.
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if _, ok := runningBundle(); !ok {
+			b, ok := runningBundle()
+			if !ok {
 				return cmd.Help()
+			}
+			// The command line: ~/.local/bin/notchd -> this bundle's
+			// executable. Never fatal, never overwrites what is not ours.
+			if r, err := ensureLink(b.Path); err != nil {
+				fmt.Fprintln(cmd.ErrOrStderr(), "notchd: command link:", err)
+			} else {
+				fmt.Fprintln(cmd.ErrOrStderr(), "notchd: command link:", r)
 			}
 			// First launch registers the login item; a failure (an unsigned
 			// build refused, or approval pending) must not stop the daemon.

@@ -62,6 +62,18 @@ func TestBuildWritesImageAndChecksum(t *testing.T) {
 	if len(left) != 0 {
 		t.Fatalf("work directory left behind: %v", left)
 	}
+	// The executable is lower-case while the bundle keeps its Finder name:
+	// HFS+ stores the Info.plist and the catalog names unencoded in the image.
+	img, err := os.ReadFile(dmg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(img, []byte("<key>CFBundleExecutable</key>\n\t<string>notchd</string>")) {
+		t.Error("CFBundleExecutable is not notchd")
+	}
+	if !bytes.Contains(img, []byte("<key>CFBundleName</key>\n\t<string>Notchd</string>")) {
+		t.Error("CFBundleName is not Notchd")
+	}
 }
 
 // The same inputs give the same bytes, so anyone can rebuild a release asset
