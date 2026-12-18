@@ -230,6 +230,16 @@ func TestStampingAMissingPathFails(t *testing.T) {
 	}
 }
 
+func TestWriteSumOfAMissingFileFails(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "nope.pkg")
+	if _, err := writeSum(p); err == nil {
+		t.Fatal("a missing file was summed")
+	}
+	if _, err := os.Stat(p + ".sha256"); err == nil {
+		t.Fatal("a sidecar was written for a missing file")
+	}
+}
+
 func TestSHA256OfAMissingFileFails(t *testing.T) {
 	if _, err := sha256File(filepath.Join(t.TempDir(), "nope")); err == nil {
 		t.Fatal("no error")

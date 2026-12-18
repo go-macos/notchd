@@ -213,6 +213,8 @@ func TestEnsureLinkFailures(t *testing.T) {
 		}
 	})
 	t.Run("relative home", func(t *testing.T) {
+		// Work in an empty directory: a mutated guard must not litter the tree.
+		t.Chdir(t.TempDir())
 		old := userHome
 		t.Cleanup(func() { userHome = old })
 		userHome = func() (string, error) { return "rel", nil }
