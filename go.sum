@@ -12,8 +12,8 @@ github.com/go-filesystems/hfsplus v0.25.0 h1:Owq6n0arK416hwGt7fiNXgzXjKNbHNAFOEY
 github.com/go-filesystems/hfsplus v0.25.0/go.mod h1:i1v+AifpejQr6h7k+noessOivKwMt9j2Tm7NLL9+leA=
 github.com/go-filesystems/interface v0.6.0 h1:+7nA5FHgs/B03rZ9p81bkm0+6ew9fEntTFK8L5Uu6pk=
 github.com/go-filesystems/interface v0.6.0/go.mod h1:u9v8mvapNV8djzObwCECdyd2g6JBU6HNTR4EAqxOn6U=
-github.com/go-hamadryad/hamadryad v0.17.0 h1:+Y3pbroWGjTNEsyul5R/MOWU+guhRNtGfPBb1S8BKH4=
-github.com/go-hamadryad/hamadryad v0.17.0/go.mod h1:FkgUwFwWMpFbXM/ddrqUSHN+T59F9Y3/0neSiE0tE00=
+github.com/go-hamadryad/hamadryad v0.18.0 h1:+ZkIk58JeeC7EsLFjz3y5af2PcS0Jg/c0Ps8aHN+SG8=
+github.com/go-hamadryad/hamadryad v0.18.0/go.mod h1:FkgUwFwWMpFbXM/ddrqUSHN+T59F9Y3/0neSiE0tE00=
 github.com/go-macos/appbundle v0.6.0 h1:ra36E8jU2BzvnHsHqqg0r8Uehrs6pM/46PRY8/IaX2c=
 github.com/go-macos/appbundle v0.6.0/go.mod h1:loFPfzr23/uOT2NzxYkYP/emEpOBR/luMU11oCQF92M=
 github.com/go-macos/appdmg v0.4.0 h1:dxYsGryHiEwpiWKJRkopZ2UdKH0LzRj2fcHqiFXA7G8=
