@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"errors"
 	"io/fs"
 	"os"
@@ -11,17 +10,22 @@ import (
 	"time"
 
 	"github.com/go-macos/hotkey"
+	"github.com/go-macos/notchd/client"
 	"github.com/go-macos/notchd/internal/core"
+	"github.com/go-macos/notchd/internal/server"
 )
 
 // No test may claim a real system-wide hot key.
 func init() {
-	registerHotkey = func(hotkey.Combo) (hotkeyHandle, error) { return &fakeHotkey{}, errors.New("no hot keys in tests") }
+	registerHotkey = func(hotkey.Combo, *hotkey.Options) (hotkeyHandle, error) {
+		return &fakeHotkey{}, errors.New("no hot keys in tests")
+	}
 }
 
 type fakeHotkey struct {
 	ch          chan hotkey.Event
 	combo       hotkey.Combo
+	wanted      hotkey.Combo
 	substituted bool
 	closed      bool
 }
@@ -29,23 +33,31 @@ type fakeHotkey struct {
 func (f *fakeHotkey) C() <-chan hotkey.Event { return f.ch }
 func (f *fakeHotkey) Close() error           { f.closed = true; return nil }
 func (f *fakeHotkey) Combo() hotkey.Combo    { return f.combo }
+func (f *fakeHotkey) Wanted() hotkey.Combo   { return f.wanted }
 func (f *fakeHotkey) Substituted() bool      { return f.substituted }
 
-func useHotkey(t *testing.T, h hotkeyHandle, err error) *hotkey.Combo {
+// claim is what useHotkey saw of the one registration.
+type claim struct {
+	combo hotkey.Combo
+	opts  *hotkey.Options
+}
+
+func useHotkey(t *testing.T, h hotkeyHandle, err error) *claim {
 	t.Helper()
 	old := registerHotkey
 	t.Cleanup(func() { registerHotkey = old })
-	got := new(hotkey.Combo)
-	registerHotkey = func(c hotkey.Combo) (hotkeyHandle, error) { *got = c; return h, err }
+	got := new(claim)
+	registerHotkey = func(c hotkey.Combo, o *hotkey.Options) (hotkeyHandle, error) {
+		got.combo, got.opts = c, o
+		return h, err
+	}
 	return got
 }
 
 func TestEarsVerbs(t *testing.T) {
 	d, sock := startDaemon(t)
 	for _, c := range []struct{ verb, want string }{
-		{"status", "unfolded"},
 		{"fold", "folded"},
-		{"status", "folded"},
 		{"fold", "folded"},
 		{"toggle", "unfolded"},
 		{"toggle", "folded"},
@@ -79,71 +91,56 @@ func TestEarsNoDaemon(t *testing.T) {
 	}
 }
 
-func TestEarsStateWords(t *testing.T) {
-	if earsState(true) != "folded" || earsState(false) != "unfolded" {
-		t.Fatal("earsState")
+func TestShortcutLine(t *testing.T) {
+	for _, c := range []struct {
+		in   client.EarsInfo
+		want string
+	}{
+		{client.EarsInfo{}, "shortcut: none"},
+		{client.EarsInfo{Shortcut: "⌃⌥⌘F8"}, "shortcut: ⌃⌥⌘F8"},
+		{client.EarsInfo{Shortcut: "⌃⇧⌥⌘F8", Wanted: "⌃⌥⌘F8"}, "shortcut: ⌃⇧⌥⌘F8 (asked for ⌃⌥⌘F8, it was taken)"},
+		{client.EarsInfo{Wanted: "⌃⌥⌘F8"}, "shortcut: none (asked for ⌃⌥⌘F8, it could not be claimed)"},
+	} {
+		if got := shortcutLine(c.in); got != c.want {
+			t.Errorf("%+v: %q, want %q", c.in, got, c.want)
+		}
 	}
 }
 
-func TestLoadConfig(t *testing.T) {
-	dir := t.TempDir()
-	write := func(s string) string {
-		p := filepath.Join(dir, "c.json")
-		if err := os.WriteFile(p, []byte(s), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		return p
+// status reports what was GRANTED; the verbs that act print the state alone.
+func TestEarsStatusReportsTheShortcut(t *testing.T) {
+	_, sock := startDaemon(t)
+	if out, err := run(t, "ears", "--socket", sock, "status"); err != nil || out != "unfolded\nshortcut: none\n" {
+		t.Fatalf("status: %q, %v", out, err)
 	}
-	c, err := loadConfig(filepath.Join(dir, "absent.json"))
-	if err != nil || c.EarsHotkey != DefaultEarsHotkey {
-		t.Fatalf("absent: %+v, %v", c, err)
+	if out, err := run(t, "ears", "--socket", sock, "fold"); err != nil || out != "folded\n" {
+		t.Fatalf("fold: %q, %v", out, err)
 	}
-	if c, err = loadConfig(write(`{"ears_hotkey": "⌥⌘E"}`)); err != nil || c.EarsHotkey != "⌥⌘E" {
-		t.Fatalf("custom: %+v, %v", c, err)
+}
+
+func TestEarsStatusFromARunningDaemon(t *testing.T) {
+	sock := filepath.Join(shortDir(t), "s", "n.sock")
+	cmd := RootCmd()
+	cmd.SetErr(&lockedBuffer{})
+	rep := &server.Shortcut{Granted: "⌃⇧⌥⌘F8", Wanted: "⌃⌥⌘F8"}
+	done := make(chan error, 1)
+	go func() { done <- serve(cmd, sock, &fakeDisplay{}, core.Config{}, rep) }()
+	waitFor(t, "the socket", func() bool { _, err := os.Stat(sock); return err == nil })
+	out, err := run(t, "ears", "--socket", sock, "status")
+	if err != nil || out != "unfolded\nshortcut: ⌃⇧⌥⌘F8 (asked for ⌃⌥⌘F8, it was taken)\n" {
+		t.Fatalf("status: %q, %v", out, err)
 	}
-	if c, err = loadConfig(write(`{"ears_hotkey": "off"}`)); err != nil || c.EarsHotkey != hotkeyOff {
-		t.Fatalf("off: %+v, %v", c, err)
+	if err := terminate(); err != nil {
+		t.Fatal(err)
 	}
-	if c, err = loadConfig(write(`{}`)); err != nil || c.EarsHotkey != DefaultEarsHotkey {
-		t.Fatalf("empty object: %+v, %v", c, err)
+	if err := <-done; err != nil {
+		t.Fatal(err)
 	}
-	for name, body := range map[string]string{
-		"bad key":   `{"ears_hotkey": "ctrl+alt+nonsense"}`,
-		"unknown":   `{"ears_hotkye": "off"}`,
-		"not json":  `ears`,
-		"empty":     ``,
-		"too large": `{"ears_hotkey": "` + strings.Repeat("x", maxConfigBytes) + `"}`,
-	} {
-		if _, err := loadConfig(write(body)); err == nil {
-			t.Errorf("%s: no error", name)
-		}
-	}
-	if _, err := loadConfig(dir); err == nil || !strings.Contains(err.Error(), "is a directory") {
-		t.Errorf("a directory as the config: %v", err)
-	}
-	// The limit is on the size of the file: a valid file of exactly the limit
-	// is read, one byte more is refused before it is parsed.
-	pad := func(n int) string {
-		const doc = `{"ears_hotkey":"off"}`
-		return doc + strings.Repeat(" ", n-len(doc))
-	}
-	if c, err := loadConfig(write(pad(maxConfigBytes))); err != nil || c.EarsHotkey != hotkeyOff {
-		t.Errorf("a file of exactly the limit: %+v, %v", c, err)
-	}
-	if _, err := loadConfig(write(pad(maxConfigBytes + 1))); err == nil || !strings.Contains(err.Error(), "larger than") {
-		t.Errorf("a file over the limit: %v", err)
-	}
-	if os.Geteuid() != 0 {
-		p := filepath.Join(t.TempDir(), "locked.json")
-		if err := os.WriteFile(p, []byte(`{}`), 0); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := loadConfig(p); err == nil || errors.Is(err, fs.ErrNotExist) || !strings.Contains(err.Error(), "permission denied") {
-			t.Errorf("an unreadable config: %v", err)
-		}
-	}
-	if _, err := loadConfig(write(`{"ears_hotkey": "ctrl+alt+nonsense"}`)); err == nil || !strings.Contains(err.Error(), "c.json") {
-		t.Errorf("the error does not name the file: %v", err)
+}
+
+func TestEarsStateWords(t *testing.T) {
+	if earsState(true) != "folded" || earsState(false) != "unfolded" {
+		t.Fatal("earsState")
 	}
 }
 
@@ -234,101 +231,6 @@ func TestStateDir(t *testing.T) {
 	}
 }
 
-func TestEarsHotkeyStep(t *testing.T) {
-	newArbiter := func() (*core.Arbiter, *fakeDisplay) {
-		d := &fakeDisplay{}
-		return core.New(d, core.Config{}), d
-	}
-	t.Run("off", func(t *testing.T) {
-		got := useHotkey(t, nil, errors.New("must not be called"))
-		var log bytes.Buffer
-		c := RootCmd()
-		c.SetErr(&log)
-		a, _ := newArbiter()
-		earsHotkey(c, hotkeyOff)(a)()
-		if *got != (hotkey.Combo{}) || log.Len() != 0 {
-			t.Fatalf("off registered a hot key or logged: %q", log.String())
-		}
-	})
-	t.Run("unparsable", func(t *testing.T) {
-		var log bytes.Buffer
-		c := RootCmd()
-		c.SetErr(&log)
-		a, _ := newArbiter()
-		earsHotkey(c, "ctrl+nonsense")(a)()
-		if !strings.Contains(log.String(), "ears hot key:") {
-			t.Fatalf("log: %q", log.String())
-		}
-	})
-	t.Run("unavailable", func(t *testing.T) {
-		// A handle comes back beside the error: it must not be used.
-		h := &fakeHotkey{ch: make(chan hotkey.Event)}
-		useHotkey(t, h, errors.New("taken"))
-		var log bytes.Buffer
-		c := RootCmd()
-		c.SetErr(&log)
-		a, _ := newArbiter()
-		earsHotkey(c, DefaultEarsHotkey)(a)()
-		if !strings.Contains(log.String(), "unavailable: taken") || strings.Count(log.String(), "\n") != 1 || h.closed {
-			t.Fatalf("log: %q, closed %v", log.String(), h.closed)
-		}
-	})
-	for _, sub := range []bool{false, true} {
-		name := "claimed"
-		if sub {
-			name = "substituted"
-		}
-		t.Run(name, func(t *testing.T) {
-			combo, err := hotkey.ParseCombo(DefaultEarsHotkey)
-			if err != nil {
-				t.Fatal(err)
-			}
-			h := &fakeHotkey{ch: make(chan hotkey.Event), combo: combo, substituted: sub}
-			got := useHotkey(t, h, nil)
-			var log bytes.Buffer
-			c := RootCmd()
-			c.SetErr(&log)
-			a, d := newArbiter()
-			stop := earsHotkey(c, DefaultEarsHotkey)(a)
-			if *got != combo {
-				t.Fatalf("registered %v, want %v", *got, combo)
-			}
-			if strings.Contains(log.String(), "was taken") != sub {
-				t.Fatalf("log: %q", log.String())
-			}
-			h.ch <- hotkey.Event{Combo: combo}
-			h.ch <- hotkey.Event{Combo: combo}
-			h.ch <- hotkey.Event{Combo: combo}
-			stop()
-			if !h.closed {
-				t.Fatal("stop did not close the hot key")
-			}
-			if f := d.folded(); len(f) != 3 || !f[0] || f[1] || !f[2] {
-				t.Fatalf("three presses folded %v, want [true false true]", f)
-			}
-			if !a.EarsFolded() {
-				t.Fatal("ears not folded after three presses")
-			}
-		})
-	}
-	t.Run("a failing display is logged", func(t *testing.T) {
-		combo, _ := hotkey.ParseCombo(DefaultEarsHotkey)
-		h := &fakeHotkey{ch: make(chan hotkey.Event), combo: combo}
-		useHotkey(t, h, nil)
-		var log lockedBuffer
-		c := RootCmd()
-		c.SetErr(&log)
-		d := &fakeDisplay{foldErr: errors.New("boom")}
-		a := core.New(d, core.Config{})
-		stop := earsHotkey(c, DefaultEarsHotkey)(a)
-		h.ch <- hotkey.Event{Combo: combo}
-		stop()
-		if !strings.Contains(log.String(), "notchd: ears: boom") {
-			t.Fatalf("log: %q", log.String())
-		}
-	})
-}
-
 func TestServeRunsTheStepsAndStopsThem(t *testing.T) {
 	dir := shortDir(t)
 	sock := filepath.Join(dir, "s", "n.sock")
@@ -346,7 +248,7 @@ func TestServeRunsTheStepsAndStopsThem(t *testing.T) {
 	var log lockedBuffer
 	cmd.SetErr(&log)
 	done := make(chan error, 1)
-	go func() { done <- serve(cmd, sock, &fakeDisplay{}, core.Config{}, step("a"), step("b")) }()
+	go func() { done <- serve(cmd, sock, &fakeDisplay{}, core.Config{}, nil, step("a"), step("b")) }()
 	waitFor(t, "the socket", func() bool { _, err := os.Stat(sock); return err == nil })
 	if err := terminate(); err != nil {
 		t.Fatal(err)
@@ -433,8 +335,8 @@ func TestStartReportsASaveFailure(t *testing.T) {
 	defer func() { runStart = old }()
 	runStart = func(fn func(core.Display) error) error { return fn(&fakeDisplay{}) }
 
-	conf := filepath.Join(home, "c.json")
-	if err := os.WriteFile(conf, []byte(`{"ears_hotkey":"off"}`), 0o600); err != nil {
+	conf := filepath.Join(home, "c.hcl")
+	if err := os.WriteFile(conf, []byte("shortcut \"ears\" {\n  keys = \"off\"\n}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	sock := filepath.Join(home, "n.sock")
@@ -464,12 +366,12 @@ func TestStartRefusesABadConfig(t *testing.T) {
 	old := runStart
 	defer func() { runStart = old }()
 	runStart = func(func(core.Display) error) error { return errors.New("the display loop was reached") }
-	conf := filepath.Join(t.TempDir(), "c.json")
-	if err := os.WriteFile(conf, []byte(`{"ears_hotkey":"ctrl+nonsense"}`), 0o600); err != nil {
+	conf := filepath.Join(t.TempDir(), "c.hcl")
+	if err := os.WriteFile(conf, []byte("shortcut \"ears\" {\n  keys = \"ctrl+nonsense\"\n}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	_, err := run(t, "start", "--config", conf, "--socket", filepath.Join(shortDir(t), "s.sock"))
-	if err == nil || !strings.Contains(err.Error(), "c.json") {
+	if err == nil || !strings.Contains(err.Error(), "c.hcl:2:10") {
 		t.Fatalf("a bad config: %v", err)
 	}
 }

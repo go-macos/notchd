@@ -160,6 +160,14 @@ message EarsRequest {
 message EarsResponse {
   // folded is the state after the request.
   bool folded = 1;
+  // shortcut is the combination the daemon was GRANTED for the ears' hot key,
+  // written as the glyphs on the keys ("⌃⌥⌘F8"). It is empty when the daemon
+  // holds none: the hot key is off, or nothing could be claimed.
+  string shortcut = 2;
+  // wanted is the combination asked for, set only when it differs from the
+  // one granted: the fallback ladder moved it (shortcut is then the new one),
+  // or nothing could be claimed (shortcut is then empty).
+  string wanted = 3;
 }
 
 service Notchd {

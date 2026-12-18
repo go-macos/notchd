@@ -51,7 +51,7 @@ func startCmd() *cobra.Command {
 			return runDaemon(cmd, socket, prios, conf, trace)
 		},
 	}
-	c.Flags().StringVar(&conf, "config", "", "config file (default: notchd/config.json under the user config directory)")
+	c.Flags().StringVar(&conf, "config", "", "config file, HCL (default: $NOTCHD_CONFIG, else go-macos/notchd.hcl under the user config directory)")
 	c.Flags().StringVar(&socket, "socket", "", "socket path (default: under the user config directory)")
 	c.Flags().StringVar(&prios, "priorities", "", "JSON file {\"app\": priority} for ear arbitration")
 	c.Flags().BoolVar(&trace, "trace", false, "log every session and display call to stderr")
@@ -72,7 +72,12 @@ func runDaemon(cmd *cobra.Command, socket, prios, conf string, trace bool) error
 		return err
 	}
 	if conf == "" {
-		conf = filepath.Join(dir, "config.json")
+		if conf, err = configPath(); err != nil {
+			return err
+		}
+		if err := refuseLegacyConfig(dir, conf); err != nil {
+			return err
+		}
 	}
 	fc, err := loadConfig(conf)
 	if err != nil {
@@ -96,13 +101,14 @@ func runDaemon(cmd *cobra.Command, socket, prios, conf string, trace bool) error
 			d = traceDisplay{Display: d, w: w}
 			cfg.Log = func(f string, a ...any) { fmt.Fprintf(w, "log: "+f+"\n", a...) }
 		}
-		return serve(cmd, socket, d, cfg, earsHotkey(cmd, fc.EarsHotkey))
+		rep := &server.Shortcut{}
+		return serve(cmd, socket, d, cfg, rep, earsHotkey(cmd, fc, rep))
 	})
 }
 
 // serve runs the service on socket until SIGINT or SIGTERM. Each step is run
 // once the arbiter exists, and the function it returns once the service ends.
-func serve(cmd *cobra.Command, socket string, d core.Display, cfg core.Config, steps ...func(*core.Arbiter) func()) error {
+func serve(cmd *cobra.Command, socket string, d core.Display, cfg core.Config, rep *server.Shortcut, steps ...func(*core.Arbiter) func()) error {
 	l, err := server.Listen(socket)
 	if err != nil {
 		return err
@@ -115,5 +121,5 @@ func serve(cmd *cobra.Command, socket string, d core.Display, cfg core.Config, s
 	}
 	fmt.Fprintln(cmd.ErrOrStderr(), "notchd: listening on", socket)
 	// Serve returns nil when ctx ends.
-	return server.Serve(ctx, l, &server.Service{A: a})
+	return server.Serve(ctx, l, &server.Service{A: a, Shortcut: rep})
 }
