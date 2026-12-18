@@ -16,7 +16,7 @@ import (
 
 // No test may claim a real system-wide hot key.
 func init() {
-	registerHotkey = func(hotkey.Combo) (hotkeyHandle, error) { return nil, errors.New("no hot keys in tests") }
+	registerHotkey = func(hotkey.Combo) (hotkeyHandle, error) { return &fakeHotkey{}, errors.New("no hot keys in tests") }
 }
 
 type fakeHotkey struct {

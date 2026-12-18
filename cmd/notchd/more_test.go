@@ -159,6 +159,16 @@ func TestStartRefusesBeforeTheDisplayLoop(t *testing.T) {
 		t.Fatalf("no home directory, --socket given: %v", err)
 	}
 
+	// The state directory is found but the default socket is not: the
+	// environment still names no home for the socket's own lookup.
+	oldDir := userConfigDir
+	userConfigDir = func() (string, error) { return t.TempDir(), nil }
+	_, err = run(t, "start")
+	userConfigDir = oldDir
+	if err == nil || errors.Is(err, reached) {
+		t.Fatalf("no default socket: %v", err)
+	}
+
 	// With everything in order the loop is reached and its verdict returned.
 	t.Setenv("HOME", t.TempDir())
 	if _, err := run(t, "start", "--socket", filepath.Join(shortDir(t), "s.sock")); !errors.Is(err, reached) {
