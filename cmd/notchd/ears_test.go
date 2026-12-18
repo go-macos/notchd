@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -117,8 +118,29 @@ func TestLoadConfig(t *testing.T) {
 			t.Errorf("%s: no error", name)
 		}
 	}
-	if _, err := loadConfig(dir); err == nil {
-		t.Error("a directory as the config: no error")
+	if _, err := loadConfig(dir); err == nil || !strings.Contains(err.Error(), "is a directory") {
+		t.Errorf("a directory as the config: %v", err)
+	}
+	// The limit is on the size of the file: a valid file of exactly the limit
+	// is read, one byte more is refused before it is parsed.
+	pad := func(n int) string {
+		const doc = `{"ears_hotkey":"off"}`
+		return doc + strings.Repeat(" ", n-len(doc))
+	}
+	if c, err := loadConfig(write(pad(maxConfigBytes))); err != nil || c.EarsHotkey != hotkeyOff {
+		t.Errorf("a file of exactly the limit: %+v, %v", c, err)
+	}
+	if _, err := loadConfig(write(pad(maxConfigBytes + 1))); err == nil || !strings.Contains(err.Error(), "larger than") {
+		t.Errorf("a file over the limit: %v", err)
+	}
+	if os.Geteuid() != 0 {
+		p := filepath.Join(t.TempDir(), "locked.json")
+		if err := os.WriteFile(p, []byte(`{}`), 0); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := loadConfig(p); err == nil || errors.Is(err, fs.ErrNotExist) || !strings.Contains(err.Error(), "permission denied") {
+			t.Errorf("an unreadable config: %v", err)
+		}
 	}
 	if _, err := loadConfig(write(`{"ears_hotkey": "ctrl+alt+nonsense"}`)); err == nil || !strings.Contains(err.Error(), "c.json") {
 		t.Errorf("the error does not name the file: %v", err)
@@ -156,6 +178,14 @@ func TestStateRoundTrip(t *testing.T) {
 	if loadState(p).EarsFolded {
 		t.Fatal("garbage state is folded")
 	}
+	// A file that is read in part and then refused must not leave its first
+	// half behind: the second value has the wrong type.
+	if err := os.WriteFile(p, []byte(`{"ears_folded": true, "ears_folded": 3}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if loadState(p).EarsFolded {
+		t.Fatal("a refused state was partly applied")
+	}
 }
 
 func TestSaveStateFails(t *testing.T) {
@@ -164,8 +194,10 @@ func TestSaveStateFails(t *testing.T) {
 	if err := os.WriteFile(file, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := saveState(filepath.Join(file, "state.json"), fileState{}); err == nil {
-		t.Error("a file as the directory: no error")
+	// The directory that could not be made is reported, not the write after it.
+	var pe *fs.PathError
+	if err := saveState(filepath.Join(file, "state.json"), fileState{}); !errors.As(err, &pe) || pe.Op != "mkdir" {
+		t.Errorf("a file as the directory: %v", err)
 	}
 	// The destination is a non-empty directory: the rename fails.
 	dst := filepath.Join(dir, "state.json")
@@ -175,11 +207,17 @@ func TestSaveStateFails(t *testing.T) {
 	if err := saveState(dst, fileState{}); err == nil {
 		t.Error("a directory as the state: no error")
 	}
-	left, _ := os.ReadDir(dir)
-	for _, e := range left {
-		if strings.HasPrefix(e.Name(), ".state-") {
-			t.Errorf("temporary file %s left behind", e.Name())
-		}
+	if _, err := os.Stat(dst + ".tmp"); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the temporary file was left behind: %v", err)
+	}
+	// The temporary name is taken by a directory: the write fails, the
+	// error says so, and the existing state is untouched.
+	d2 := t.TempDir()
+	if err := os.Mkdir(filepath.Join(d2, "state.json.tmp"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := saveState(filepath.Join(d2, "state.json"), fileState{}); !errors.As(err, &pe) || pe.Op != "open" {
+		t.Errorf("a directory as the temporary file: %v", err)
 	}
 }
 
@@ -203,10 +241,13 @@ func TestEarsHotkeyStep(t *testing.T) {
 	}
 	t.Run("off", func(t *testing.T) {
 		got := useHotkey(t, nil, errors.New("must not be called"))
+		var log bytes.Buffer
+		c := RootCmd()
+		c.SetErr(&log)
 		a, _ := newArbiter()
-		earsHotkey(RootCmd(), hotkeyOff)(a)()
-		if *got != (hotkey.Combo{}) {
-			t.Fatal("off registered a hot key")
+		earsHotkey(c, hotkeyOff)(a)()
+		if *got != (hotkey.Combo{}) || log.Len() != 0 {
+			t.Fatalf("off registered a hot key or logged: %q", log.String())
 		}
 	})
 	t.Run("unparsable", func(t *testing.T) {
@@ -220,14 +261,16 @@ func TestEarsHotkeyStep(t *testing.T) {
 		}
 	})
 	t.Run("unavailable", func(t *testing.T) {
-		useHotkey(t, nil, errors.New("taken"))
+		// A handle comes back beside the error: it must not be used.
+		h := &fakeHotkey{ch: make(chan hotkey.Event)}
+		useHotkey(t, h, errors.New("taken"))
 		var log bytes.Buffer
 		c := RootCmd()
 		c.SetErr(&log)
 		a, _ := newArbiter()
 		earsHotkey(c, DefaultEarsHotkey)(a)()
-		if !strings.Contains(log.String(), "unavailable: taken") {
-			t.Fatalf("log: %q", log.String())
+		if !strings.Contains(log.String(), "unavailable: taken") || strings.Count(log.String(), "\n") != 1 || h.closed {
+			t.Fatalf("log: %q, closed %v", log.String(), h.closed)
 		}
 	})
 	for _, sub := range []bool{false, true} {

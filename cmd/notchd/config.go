@@ -115,23 +115,17 @@ func saveState(path string, s fileState) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	b, err := json.Marshal(s)
+	// A struct of one bool always marshals.
+	b, _ := json.Marshal(s)
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, append(b, '\n'), 0o600); err != nil {
+		return err
+	}
+	err := os.Rename(tmp, path)
 	if err != nil {
-		return err
+		_ = os.Remove(tmp)
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".state-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name())
-	if _, err := tmp.Write(append(b, '\n')); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmp.Name(), path)
+	return err
 }
 
 // hotkeyHandle is the part of *hotkey.Hotkey the daemon uses; tests replace it.
