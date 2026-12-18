@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/go-macos/hotkey"
+	"github.com/go-macos/notchd/internal/core"
 )
 
 func equalLadder(a, b []hotkey.Modifier) bool {
@@ -76,17 +77,23 @@ func TestRunDaemonNeedsTheConfigPath(t *testing.T) {
 	t.Setenv(envConfig, "")
 	old := userConfigDir
 	defer func() { userConfigDir = old }()
-	calls := 0
-	userConfigDir = func() (string, error) {
-		calls++
-		if calls > 1 {
-			return "", errors.New("no config dir")
+	oldStart := runStart
+	defer func() { runStart = oldStart }()
+	errReached := errors.New("the display loop was reached")
+	runStart = func(func(core.Display) error) error { return errReached }
+	for _, failAt := range []int{1, 2} {
+		calls := 0
+		userConfigDir = func() (string, error) {
+			calls++
+			if calls == failAt {
+				return "", errors.New("no config dir")
+			}
+			return t.TempDir(), nil
 		}
-		return t.TempDir(), nil
-	}
-	err := runDaemon(RootCmd(), "", "", "", false)
-	if err == nil || calls != 2 {
-		t.Fatalf("err = %v after %d lookups", err, calls)
+		err := runDaemon(RootCmd(), "", "", "", false)
+		if err == nil || errors.Is(err, errReached) || calls != failAt {
+			t.Fatalf("fail at %d: err = %v after %d lookups", failAt, err, calls)
+		}
 	}
 }
 
