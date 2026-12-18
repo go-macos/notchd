@@ -212,6 +212,17 @@ func TestEnsureLinkFailures(t *testing.T) {
 			t.Fatal("an unknown home was not reported")
 		}
 	})
+	t.Run("relative home", func(t *testing.T) {
+		old := userHome
+		t.Cleanup(func() { userHome = old })
+		userHome = func() (string, error) { return "rel", nil }
+		if _, err := ensureLink("/x/Notchd.app"); err == nil {
+			t.Fatal("a relative home was accepted: the link would land in the working directory")
+		}
+		if _, err := os.Lstat(filepath.Join("rel", ".local")); err == nil {
+			t.Fatal("a relative home was written to")
+		}
+	})
 	t.Run("home is a file", func(t *testing.T) {
 		f := filepath.Join(t.TempDir(), "file")
 		if err := os.WriteFile(f, nil, 0o644); err != nil {

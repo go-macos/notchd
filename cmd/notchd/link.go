@@ -46,6 +46,9 @@ func ensureLink(bundlePath string) (linkResult, error) {
 	if err != nil {
 		return "", err
 	}
+	if !filepath.IsAbs(home) {
+		return "", fmt.Errorf("home %q is not an absolute path", home)
+	}
 	dir := filepath.Join(home, ".local", "bin")
 	link := filepath.Join(dir, exeName)
 	target := filepath.Join(bundlePath, "Contents", "MacOS", exeName)
