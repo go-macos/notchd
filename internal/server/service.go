@@ -25,6 +25,19 @@ const MaxRequestBytes = 384 << 10
 // Service implements notchdv1connect.NotchdHandler on top of an Arbiter.
 type Service struct {
 	A *core.Arbiter
+	// Shortcut is what the ears' hot key was granted, for Ears to report. It
+	// is set before the service starts and not changed after. Nil: none.
+	Shortcut *Shortcut
+}
+
+// Shortcut says what the ears' hot key was GRANTED, which is not always what
+// was asked for: the fallback ladder moves a combination another application
+// holds. Both are written as the glyphs on the keys.
+type Shortcut struct {
+	// Granted is the combination held; empty when none is (off, or refused).
+	Granted string
+	// Wanted is the combination asked for, set only when it is not Granted.
+	Wanted string
 }
 
 var _ notchdv1connect.NotchdHandler = (*Service)(nil)
@@ -133,7 +146,11 @@ func (s *Service) Ears(_ context.Context, r *connect.Request[notchdv1.EarsReques
 	if err != nil {
 		return nil, fail(err)
 	}
-	return connect.NewResponse(&notchdv1.EarsResponse{Folded: folded}), nil
+	resp := &notchdv1.EarsResponse{Folded: folded}
+	if s.Shortcut != nil {
+		resp.Shortcut, resp.Wanted = s.Shortcut.Granted, s.Shortcut.Wanted
+	}
+	return connect.NewResponse(resp), nil
 }
 
 func toEvent(e core.Event) *notchdv1.Event {

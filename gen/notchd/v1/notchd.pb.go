@@ -1244,7 +1244,15 @@ func (x *EarsRequest) GetAction() EarsAction {
 type EarsResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// folded is the state after the request.
-	Folded        bool `protobuf:"varint,1,opt,name=folded,proto3" json:"folded,omitempty"`
+	Folded bool `protobuf:"varint,1,opt,name=folded,proto3" json:"folded,omitempty"`
+	// shortcut is the combination the daemon was GRANTED for the ears' hot key,
+	// written as the glyphs on the keys ("⌃⌥⌘F8"). It is empty when the daemon
+	// holds none: the hot key is off, or nothing could be claimed.
+	Shortcut string `protobuf:"bytes,2,opt,name=shortcut,proto3" json:"shortcut,omitempty"`
+	// wanted is the combination asked for, set only when it differs from the
+	// one granted: the fallback ladder moved it (shortcut is then the new one),
+	// or nothing could be claimed (shortcut is then empty).
+	Wanted        string `protobuf:"bytes,3,opt,name=wanted,proto3" json:"wanted,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1284,6 +1292,20 @@ func (x *EarsResponse) GetFolded() bool {
 		return x.Folded
 	}
 	return false
+}
+
+func (x *EarsResponse) GetShortcut() string {
+	if x != nil {
+		return x.Shortcut
+	}
+	return ""
+}
+
+func (x *EarsResponse) GetWanted() string {
+	if x != nil {
+		return x.Wanted
+	}
+	return ""
 }
 
 var File_notchd_v1_notchd_proto protoreflect.FileDescriptor
@@ -1361,9 +1383,11 @@ const file_notchd_v1_notchd_proto_rawDesc = "" +
 	"\aEvicted\x12#\n" +
 	"\x04side\x18\x01 \x01(\x0e2\x0f.notchd.v1.SideR\x04side\"<\n" +
 	"\vEarsRequest\x12-\n" +
-	"\x06action\x18\x01 \x01(\x0e2\x15.notchd.v1.EarsActionR\x06action\"&\n" +
+	"\x06action\x18\x01 \x01(\x0e2\x15.notchd.v1.EarsActionR\x06action\"Z\n" +
 	"\fEarsResponse\x12\x16\n" +
-	"\x06folded\x18\x01 \x01(\bR\x06folded*;\n" +
+	"\x06folded\x18\x01 \x01(\bR\x06folded\x12\x1a\n" +
+	"\bshortcut\x18\x02 \x01(\tR\bshortcut\x12\x16\n" +
+	"\x06wanted\x18\x03 \x01(\tR\x06wanted*;\n" +
 	"\x04Side\x12\x14\n" +
 	"\x10SIDE_UNSPECIFIED\x10\x00\x12\r\n" +
 	"\tSIDE_LEFT\x10\x01\x12\x0e\n" +

@@ -94,7 +94,7 @@ func startDaemonStop(t *testing.T) (*fakeDisplay, string, func()) {
 	var log bytes.Buffer
 	cmd.SetErr(&log)
 	done := make(chan error, 1)
-	go func() { done <- serve(cmd, sock, d, core.Config{}) }()
+	go func() { done <- serve(cmd, sock, d, core.Config{}, nil) }()
 	var once sync.Once
 	stop := func() {
 		once.Do(func() {
@@ -294,7 +294,7 @@ func TestLoginOutsideABundleFails(t *testing.T) {
 
 func TestServeRefusesARunningDaemon(t *testing.T) {
 	_, sock := startDaemon(t)
-	if err := serve(RootCmd(), sock, &fakeDisplay{}, core.Config{}); err == nil {
+	if err := serve(RootCmd(), sock, &fakeDisplay{}, core.Config{}, nil); err == nil {
 		t.Fatal("a second daemon took the socket")
 	}
 }

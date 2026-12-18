@@ -89,30 +89,43 @@ The ears sit on either side of the notch and hide what is under them, the
 menu-bar icons of the right-hand side included. They stay symmetric and visible
 by default; when you need to see below them, fold them:
 
-- **Hot key**: press `⌃⌥⌘N` (control, option, command, N) anywhere to fold, and
-  again to unfold. It is registered system-wide through
+- **Hot key**: press `⌃⌥⌘F8` (control, option, command, F8) anywhere to fold,
+  and again to unfold. It is claimed system-wide through
   [`go-macos/hotkey`](https://github.com/go-macos/hotkey) (no Accessibility
-  permission). If another application already holds it, the daemon says so on
-  stderr and runs without it, or with the substitute the library chose.
-- **Command line**: `notchd ears fold|unfold|toggle|status [--socket P]` prints
-  `folded` or `unfolded`.
+  permission), on this keyboard only. A toggle is fine here because the ears'
+  state is visible on screen.
+- **Command line**: `notchd ears fold|unfold|toggle [--socket P]` prints
+  `folded` or `unfolded`; `notchd ears status` also prints the combination
+  actually **granted**, and says when the ladder moved it
+  (`shortcut: ⌃⇧⌥⌘F8 (asked for ⌃⌥⌘F8, it was taken)`) or when nothing could be
+  claimed (`shortcut: none (asked for ..., it could not be claimed)`).
 - **Go and gRPC**: `client.Ears(ctx, client.EarsFold|EarsUnfold|EarsToggle|EarsState)`,
-  the `Ears` method of the proto (session-less, like `ctl ping`).
+  `client.EarsInfo` (state plus granted and wanted shortcut), the `Ears` method
+  of the proto (session-less, like `ctl ping`).
 
 A folded notch shows nothing in its ears: what apps show there is kept and
 reappears on unfold. The state survives a restart, in
 `~/Library/Application Support/notchd/state.json`.
 
-The combination is set in `~/Library/Application Support/notchd/config.json`
-(or `--config`):
+The shortcut follows the conventions of go-xrkit/desk. It is set in HCL, in
+`~/Library/Application Support/go-macos/notchd.hcl` (override with `--config`
+or the `NOTCHD_CONFIG` environment variable):
 
-```json
-{"ears_hotkey": "ctrl+alt+cmd+N"}
+```hcl
+shortcut "ears" {
+  keys = "ctrl+alt+cmd+F8"   # or "off" to claim nothing
+}
+
+# Tried in order when the combination is taken. Default: Control, Shift,
+# Control+Shift. An empty list refuses and reports instead.
+fallback = ["ctrl", "shift", "ctrl+shift"]
 ```
 
-Any combination `hotkey.ParseCombo` reads works (`"⌥⌘E"`, `"ctrl+shift+F5"`);
-`"off"` registers no hot key. Unknown keys and unreadable combinations stop the
-daemon at start, naming the file.
+Key names are the legend printed on your keyboard, never the ANSI position.
+The default shares the desk's `⌃⌥⌘` prefix but is not a letter, so it never
+collides with the desk's own shortcuts. Mistakes (unknown action, duplicate,
+unreadable combination) stop the daemon at start with `file:line:col: message`
+diagnostics, one per line.
 
 ## Arbitration
 

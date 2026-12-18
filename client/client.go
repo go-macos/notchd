@@ -129,11 +129,31 @@ const (
 // they are folded afterwards. Folded, the collapsed panel is exactly the notch,
 // which shows what is under the ears. It needs no session.
 func (c *Client) Ears(ctx context.Context, a EarsAction) (folded bool, err error) {
+	info, err := c.EarsInfo(ctx, a)
+	return info.Folded, err
+}
+
+// EarsInfo is the state of the ears and of the hot key that folds them.
+type EarsInfo struct {
+	// Folded is the state after the request.
+	Folded bool
+	// Shortcut is the combination the daemon was granted, as the glyphs on the
+	// keys ("⌃⌥⌘F8"); empty when it holds none.
+	Shortcut string
+	// Wanted is the combination asked for, set only when it is not Shortcut:
+	// the fallback ladder moved it, or nothing could be claimed.
+	Wanted string
+}
+
+// EarsInfo is Ears, and also reports the hot key as GRANTED, which the
+// fallback ladder may have moved from the one asked for.
+func (c *Client) EarsInfo(ctx context.Context, a EarsAction) (EarsInfo, error) {
 	resp, err := c.rpc.Ears(ctx, connect.NewRequest(&notchdv1.EarsRequest{Action: notchdv1.EarsAction(a)}))
 	if err != nil {
-		return false, err
+		return EarsInfo{}, err
 	}
-	return resp.Msg.GetFolded(), nil
+	m := resp.Msg
+	return EarsInfo{Folded: m.GetFolded(), Shortcut: m.GetShortcut(), Wanted: m.GetWanted()}, nil
 }
 
 func icon(i Icon) *notchdv1.Icon {

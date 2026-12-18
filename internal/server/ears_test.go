@@ -11,6 +11,7 @@ import (
 	"github.com/go-macos/notchd/gen/notchd/v1"
 	"github.com/go-macos/notchd/gen/notchd/v1/notchdv1connect"
 	"github.com/go-macos/notchd/internal/core"
+	"github.com/go-macos/notchd/internal/server"
 )
 
 func (d *disp) isFolded() bool {
@@ -65,5 +66,26 @@ func TestEarsReportsADisplayError(t *testing.T) {
 	r.d.foldErr = errors.New("no screen")
 	if _, err := r.c.Ears(context.Background(), client.EarsFold); err == nil {
 		t.Fatal("a display error was swallowed")
+	}
+}
+
+// The hot key is reported as GRANTED, with what was asked for when the two
+// differ; no shortcut at all reports neither.
+func TestEarsReportsTheGrantedShortcut(t *testing.T) {
+	a := core.New(&disp{}, core.Config{})
+	ask := func(s *server.Shortcut) *notchdv1.EarsResponse {
+		t.Helper()
+		svc := &server.Service{A: a, Shortcut: s}
+		resp, err := svc.Ears(context.Background(), connect.NewRequest(&notchdv1.EarsRequest{}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp.Msg
+	}
+	if m := ask(nil); m.GetShortcut() != "" || m.GetWanted() != "" {
+		t.Fatalf("no shortcut: %v", m)
+	}
+	if m := ask(&server.Shortcut{Granted: "⌃⇧⌥⌘F8", Wanted: "⌃⌥⌘F8"}); m.GetShortcut() != "⌃⇧⌥⌘F8" || m.GetWanted() != "⌃⌥⌘F8" {
+		t.Fatalf("moved: %v", m)
 	}
 }

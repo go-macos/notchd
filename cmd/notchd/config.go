@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,36 +8,85 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"sort"
+	"strings"
 
-	"github.com/go-hamadryad/hamadryad/cobra"
 	"github.com/go-macos/hotkey"
-	"github.com/go-macos/notchd/internal/core"
+	"github.com/hashicorp/hcl/v2"
+	"github.com/hashicorp/hcl/v2/gohcl"
+	"github.com/hashicorp/hcl/v2/hclsyntax"
 )
 
-// DefaultEarsHotkey is the combination that folds and unfolds the ears when
-// the config does not name another. ⌃⌥⌘N is held by no macOS system shortcut
-// (hotkey.DefaultShortcuts lists none on N), and a clash with another
-// application is reported at start-up rather than silently lost.
-const DefaultEarsHotkey = "ctrl+alt+cmd+N"
+// DefaultEarsKeys is the combination that folds and unfolds the ears when the
+// config does not name another.
+//
+// It carries the go-xrkit/desk prefix, ⌃⌥⌘, but NOT a letter: desk measured
+// ⌃⌥⌘A as granted and never delivered, because an application's menu key
+// swallowed it, and a letter is the likeliest thing for a menu to want. F8 is
+// held by no desk shortcut (hotkey.DefaultShortcuts lists ⌃F8 alone, a
+// different combination) and by no system shortcut.
+//
+// It is ONE toggle, which desk would refuse for a blind key, because a person
+// presses a toggle without knowing what it will do. Here the state is on the
+// screen: the ears are either there or they are not, so the press that
+// follows a look is never a guess.
+const DefaultEarsKeys = "ctrl+alt+cmd+F8"
 
-// hotkeyOff, as the ears_hotkey, registers no hot key at all.
-const hotkeyOff = "off"
+// keysOff, as the keys of a shortcut, claims no hot key at all.
+const keysOff = "off"
+
+// envConfig names the environment variable that overrides the config path, as
+// XRDESK_CONFIG does for desk. Tests set it.
+const envConfig = "NOTCHD_CONFIG"
 
 // maxConfigBytes bounds the config and state files before they are parsed.
 const maxConfigBytes = 64 << 10
 
+// actionEars is the one shortcut there is: fold and unfold the ears.
+const actionEars = "ears"
+
 // userConfigDir is replaceable so tests keep to a temporary directory.
 var userConfigDir = os.UserConfigDir
 
-// fileConfig is notchd's config file, <user config dir>/notchd/config.json:
+// defaultLadder is desk's DefaultLadder: Control, then Shift, then both. It is
+// what is tried, in that order, when the combination is held by another
+// application. A rung that adds nothing the combination has is skipped.
+func defaultLadder() []hotkey.Modifier {
+	return []hotkey.Modifier{hotkey.Control, hotkey.Shift, hotkey.Control | hotkey.Shift}
+}
+
+// fileConfig is notchd's config, in HCL, as desk's is:
 //
-//	{"ears_hotkey": "ctrl+alt+cmd+N"}
-//
-// ears_hotkey is read by hotkey.ParseCombo ("ctrl+alt+cmd+N", "⌃⌥⌘N", ...) or
-// is "off" for no hot key. Unknown keys are refused, so a typo is not silently
-// ignored.
+//	shortcut "ears" {
+//	  keys = "ctrl+alt+cmd+F8"   # the legend on the key, "off" for none
+//	}
+//	fallback = ["ctrl", "shift", "ctrl+shift"]   # [] refuses and reports
 type fileConfig struct {
-	EarsHotkey string `json:"ears_hotkey"`
+	// Ears is the combination asked for; unset when EarsOff.
+	Ears    hotkey.Combo
+	EarsOff bool
+	// Ladder is what is added to Ears, rung by rung, when it is taken. It is
+	// never nil: empty means no fallback (hotkey reads nil as ITS default).
+	Ladder []hotkey.Modifier
+}
+
+// defaultConfig is the config of an absent file.
+func defaultConfig() fileConfig {
+	// The default is a constant that the tests parse.
+	c, _ := hotkey.ParseCombo(DefaultEarsKeys)
+	return fileConfig{Ears: c, Ladder: defaultLadder()}
+}
+
+// configPath is $NOTCHD_CONFIG, else <user config dir>/go-macos/notchd.hcl.
+func configPath() (string, error) {
+	if p := os.Getenv(envConfig); p != "" {
+		return p, nil
+	}
+	dir, err := userConfigDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "go-macos", "notchd.hcl"), nil
 }
 
 // fileState is what survives a restart, <user config dir>/notchd/state.json.
@@ -55,46 +103,166 @@ func stateDir() (string, error) {
 	return filepath.Join(dir, "notchd"), nil
 }
 
-// readJSON reads a bounded file into v. A missing file leaves v alone and is
-// not an error; strict refuses unknown keys.
-func readJSON(path string, v any, strict bool) error {
+// readBounded reads a file of at most maxConfigBytes. A missing file is
+// (nil, nil).
+func readBounded(path string) ([]byte, error) {
 	f, err := os.Open(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil
+		return nil, nil
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer f.Close()
 	b, err := io.ReadAll(io.LimitReader(f, maxConfigBytes+1))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if len(b) > maxConfigBytes {
-		return fmt.Errorf("%s is larger than %d bytes", path, maxConfigBytes)
+		return nil, fmt.Errorf("%s is larger than %d bytes", path, maxConfigBytes)
 	}
-	dec := json.NewDecoder(bytes.NewReader(b))
-	if strict {
-		dec.DisallowUnknownFields()
-	}
-	if err := dec.Decode(v); err != nil {
-		return fmt.Errorf("%s: %w", path, err)
-	}
-	return nil
+	return b, nil
 }
 
-// loadConfig reads the config file; an absent one is the defaults. The hot key
-// is checked now, so that a combination that cannot be read stops the daemon
-// at start with the file's name instead of leaving it without a hot key.
+// loadConfig reads the config file; an absent one is the defaults. Everything
+// wrong with it is reported at once, each with file:line:column, so that the
+// daemon stops at start with the file's name instead of running without the
+// hot key that was asked for.
 func loadConfig(path string) (fileConfig, error) {
-	c := fileConfig{EarsHotkey: DefaultEarsHotkey}
-	if err := readJSON(path, &c, true); err != nil {
-		return c, err
+	b, err := readBounded(path)
+	if err != nil {
+		return defaultConfig(), err
 	}
-	if c.EarsHotkey != hotkeyOff {
-		if _, err := hotkey.ParseCombo(c.EarsHotkey); err != nil {
-			return c, fmt.Errorf("%s: ears_hotkey: %w (keys: %s)", path, err, hotkey.KeyNames())
+	// A missing file is a nil source, which parses to the defaults as an
+	// empty one does.
+	return parseConfig(path, b)
+}
+
+// problem is one finding, with where it is.
+type problem struct {
+	line, col int
+	msg       string
+}
+
+// problems is the error of a config with findings: one line each.
+type problems struct {
+	path string
+	list []problem
+}
+
+func (p *problems) add(r hcl.Range, format string, a ...any) {
+	p.list = append(p.list, problem{r.Start.Line, r.Start.Column, fmt.Sprintf(format, a...)})
+}
+
+func (p *problems) Error() string {
+	sort.SliceStable(p.list, func(i, j int) bool {
+		if p.list[i].line != p.list[j].line {
+			return p.list[i].line < p.list[j].line
 		}
+		return p.list[i].col < p.list[j].col
+	})
+	var sb strings.Builder
+	for i, q := range p.list {
+		if i > 0 {
+			sb.WriteByte('\n')
+		}
+		fmt.Fprintf(&sb, "%s:%d:%d: %s", p.path, q.line, q.col, q.msg)
+	}
+	return sb.String()
+}
+
+// parseConfig reads the HCL of path. It uses hclsyntax directly, since the
+// ranges of each block, label and value are what the findings are pinned to.
+func parseConfig(path string, src []byte) (fileConfig, error) {
+	c := defaultConfig()
+	ps := &problems{path: path}
+	file, diags := hclsyntax.ParseConfig(src, path, hcl.InitialPos)
+	if diags.HasErrors() {
+		for _, d := range diags {
+			if d.Severity != hcl.DiagError {
+				continue
+			}
+			r := hcl.Range{Start: hcl.InitialPos}
+			if d.Subject != nil {
+				r = *d.Subject
+			}
+			ps.add(r, "%s: %s", d.Summary, d.Detail)
+		}
+		// A body that did not parse says nothing reliable.
+		return c, ps
+	}
+	body := file.Body.(*hclsyntax.Body)
+	for name, a := range body.Attributes {
+		if name != "fallback" {
+			ps.add(a.NameRange, "unknown setting %q (known: fallback)", name)
+			continue
+		}
+		var rungs []string
+		if d := gohcl.DecodeExpression(a.Expr, nil, &rungs); d.HasErrors() {
+			ps.add(a.Expr.Range(), `fallback must be a list of modifiers, e.g. ["ctrl", "shift", "ctrl+shift"]`)
+			continue
+		}
+		c.Ladder = make([]hotkey.Modifier, 0, len(rungs))
+		for _, r := range rungs {
+			m, err := hotkey.ParseModifier(r)
+			if err != nil {
+				ps.add(a.Expr.Range(), "fallback: %v", err)
+				break
+			}
+			c.Ladder = append(c.Ladder, m)
+		}
+	}
+	seen := map[string]hcl.Range{}
+	for _, b := range body.Blocks {
+		if b.Type != "shortcut" {
+			ps.add(b.TypeRange, "unknown block %q (known: shortcut)", b.Type)
+			continue
+		}
+		if len(b.Labels) != 1 {
+			ps.add(b.DefRange(), `a shortcut takes one label, its action: shortcut "ears" { ... }`)
+			continue
+		}
+		action := b.Labels[0]
+		if action != actionEars {
+			ps.add(b.LabelRanges[0], "unknown action %q (known: %s)", action, actionEars)
+			continue
+		}
+		if prev, dup := seen[action]; dup {
+			ps.add(b.LabelRanges[0], "shortcut %q is already set at line %d", action, prev.Start.Line)
+			continue
+		}
+		seen[action] = b.LabelRanges[0]
+		for _, nb := range b.Body.Blocks {
+			ps.add(nb.TypeRange, "a shortcut holds no block, only keys")
+		}
+		for name, a := range b.Body.Attributes {
+			if name != "keys" {
+				ps.add(a.NameRange, "unknown setting %q (known: keys)", name)
+			}
+		}
+		a, ok := b.Body.Attributes["keys"]
+		if !ok {
+			ps.add(b.DefRange(), "shortcut %q has no keys", action)
+			continue
+		}
+		var keys string
+		if d := gohcl.DecodeExpression(a.Expr, nil, &keys); d.HasErrors() {
+			ps.add(a.Expr.Range(), `keys must be a string, e.g. "ctrl+alt+cmd+F8"`)
+			continue
+		}
+		if keys == keysOff {
+			c.EarsOff = true
+			continue
+		}
+		combo, err := hotkey.ParseCombo(keys)
+		if err != nil {
+			ps.add(a.Expr.Range(), "keys: %v (keys: %s)", err, hotkey.KeyNames())
+			continue
+		}
+		c.Ears = combo
+	}
+	if len(ps.list) > 0 {
+		return c, ps
 	}
 	return c, nil
 }
@@ -102,8 +270,9 @@ func loadConfig(path string) (fileConfig, error) {
 // loadState reads the saved state; an absent or unreadable file is the default
 // (ears showing), since a state that cannot be read must not stop the daemon.
 func loadState(path string) fileState {
+	b, err := readBounded(path)
 	var s fileState
-	if err := readJSON(path, &s, false); err != nil {
+	if err != nil || json.Unmarshal(b, &s) != nil {
 		return fileState{}
 	}
 	return s
@@ -126,66 +295,4 @@ func saveState(path string, s fileState) error {
 		_ = os.Remove(tmp)
 	}
 	return err
-}
-
-// hotkeyHandle is the part of *hotkey.Hotkey the daemon uses; tests replace it.
-type hotkeyHandle interface {
-	C() <-chan hotkey.Event
-	Close() error
-	Combo() hotkey.Combo
-	Substituted() bool
-}
-
-// registerHotkey claims the combination system-wide. OnThisKeyboard reads the
-// key as the legend printed on it, which is what a person who wrote "N" means.
-var registerHotkey = func(c hotkey.Combo) (hotkeyHandle, error) {
-	return hotkey.Register(c, &hotkey.Options{OnThisKeyboard: true})
-}
-
-// earsHotkey returns a start-up step that toggles the ears on each press of
-// the configured combination, and the means to release it. A combination that
-// cannot be claimed is logged and the daemon runs without it: the ears can
-// still be folded with `notchd ears`.
-func earsHotkey(cmd *cobra.Command, spec string) func(*core.Arbiter) func() {
-	return func(a *core.Arbiter) func() {
-		if spec == hotkeyOff {
-			return func() {}
-		}
-		w := cmd.ErrOrStderr()
-		combo, err := hotkey.ParseCombo(spec)
-		if err != nil {
-			fmt.Fprintln(w, "notchd: ears hot key:", err)
-			return func() {}
-		}
-		h, err := registerHotkey(combo)
-		if err != nil {
-			fmt.Fprintf(w, "notchd: ears hot key %s unavailable: %v\n", combo.Glyphs(), err)
-			return func() {}
-		}
-		if h.Substituted() {
-			fmt.Fprintf(w, "notchd: ears hot key %s was taken; using %s\n", combo.Glyphs(), h.Combo().Glyphs())
-		} else {
-			fmt.Fprintf(w, "notchd: ears hot key %s\n", h.Combo().Glyphs())
-		}
-		done := make(chan struct{})
-		stopped := make(chan struct{})
-		go func() {
-			defer close(stopped)
-			for {
-				select {
-				case <-done:
-					return
-				case <-h.C():
-					if _, err := a.ToggleEars(); err != nil {
-						fmt.Fprintln(w, "notchd: ears:", err)
-					}
-				}
-			}
-		}()
-		return func() {
-			close(done)
-			<-stopped
-			_ = h.Close()
-		}
-	}
 }
