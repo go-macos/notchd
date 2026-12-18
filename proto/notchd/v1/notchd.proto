@@ -140,6 +140,28 @@ message Evicted {
   Side side = 1;
 }
 
+enum EarsAction {
+  // EARS_ACTION_UNSPECIFIED changes nothing and reports the current state.
+  EARS_ACTION_UNSPECIFIED = 0;
+  EARS_ACTION_FOLD = 1;
+  EARS_ACTION_UNFOLD = 2;
+  EARS_ACTION_TOGGLE = 3;
+}
+
+// EarsRequest folds or unfolds the ears of the notch. Folded, the collapsed
+// panel is exactly the notch and no ear shows, so what is under the ears (the
+// menu bar status icons) is visible; an expanded panel still drops down.
+// It is the user's own switch, not a session's: it needs no session, and it
+// outlives every one.
+message EarsRequest {
+  EarsAction action = 1;
+}
+
+message EarsResponse {
+  // folded is the state after the request.
+  bool folded = 1;
+}
+
 service Notchd {
   rpc Register(RegisterRequest) returns (RegisterResponse);
   rpc Unregister(UnregisterRequest) returns (Empty);
@@ -147,4 +169,5 @@ service Notchd {
   rpc ShowMenu(ShowMenuRequest) returns (ShowMenuResponse);
   rpc Notify(NotifyRequest) returns (NotifyResponse);
   rpc Events(EventsRequest) returns (stream Event);
+  rpc Ears(EarsRequest) returns (EarsResponse);
 }

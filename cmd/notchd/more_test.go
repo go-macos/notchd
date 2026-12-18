@@ -155,6 +155,7 @@ func TestStartRefusesBeforeTheDisplayLoop(t *testing.T) {
 	}
 
 	// With everything in order the loop is reached and its verdict returned.
+	t.Setenv("HOME", t.TempDir())
 	if _, err := run(t, "start", "--socket", filepath.Join(shortDir(t), "s.sock")); !errors.Is(err, reached) {
 		t.Fatalf("start did not reach the loop: %v", err)
 	}
@@ -168,6 +169,8 @@ func TestStartRunsTheDaemon(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			dir := shortDir(t)
+			t.Setenv("HOME", dir)
+			t.Setenv("XDG_CONFIG_HOME", "")
 			sock := filepath.Join(dir, "s", "n.sock")
 			prios := filepath.Join(dir, "p.json")
 			if err := os.WriteFile(prios, []byte(`{"notchd-ctl": 7}`), 0o600); err != nil {

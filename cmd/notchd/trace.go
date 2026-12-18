@@ -31,6 +31,11 @@ func (t traceDisplay) Show(p core.Panel) error {
 	return t.Display.Show(p)
 }
 
+func (t traceDisplay) FoldEars(folded bool) error {
+	fmt.Fprintf(t.w, "trace: fold ears %v\n", folded)
+	return t.Display.FoldEars(folded)
+}
+
 func (t traceDisplay) Hide() error {
 	fmt.Fprintln(t.w, "trace: hide")
 	return t.Display.Hide()

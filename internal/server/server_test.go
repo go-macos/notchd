@@ -28,6 +28,8 @@ type disp struct {
 	mu          sync.Mutex
 	left, right *core.EarSpec
 	panel       *core.Panel
+	folded      bool
+	foldErr     error
 }
 
 func (d *disp) SetEars(l, r *core.EarSpec) error {
@@ -38,6 +40,7 @@ func (d *disp) SetEars(l, r *core.EarSpec) error {
 }
 func (d *disp) Show(p core.Panel) error { d.mu.Lock(); d.panel = &p; d.mu.Unlock(); return nil }
 func (d *disp) Hide() error             { d.mu.Lock(); d.panel = nil; d.mu.Unlock(); return nil }
+func (d *disp) FoldEars(b bool) error   { d.mu.Lock(); d.folded = b; d.mu.Unlock(); return d.foldErr }
 func (d *disp) snapshot() (l, r *core.EarSpec, p *core.Panel) {
 	d.mu.Lock()
 	defer d.mu.Unlock()

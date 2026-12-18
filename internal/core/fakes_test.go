@@ -75,14 +75,23 @@ func (c *fakeClock) advance(d time.Duration) {
 
 // recorder is a Display that remembers what it was told.
 type recorder struct {
-	mu     sync.Mutex
-	left   *EarSpec
-	right  *EarSpec
-	panel  *Panel
-	shows  int
-	hides  int
-	ears   int
-	failed error
+	mu      sync.Mutex
+	left    *EarSpec
+	right   *EarSpec
+	panel   *Panel
+	shows   int
+	hides   int
+	ears    int
+	failed  error
+	folds   []bool
+	foldErr error
+}
+
+func (r *recorder) FoldEars(f bool) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.folds = append(r.folds, f)
+	return r.foldErr
 }
 
 func (r *recorder) SetEars(l, rt *EarSpec) error {

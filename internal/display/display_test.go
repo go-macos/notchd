@@ -199,6 +199,8 @@ type fakePanel struct {
 	earsErr, bodyErr   error
 	expandErr, hideErr error
 	closeErr           error
+	folded             bool
+	foldErr            error
 }
 
 func (f *fakePanel) SetEars(l, r notch.Content) error {
@@ -209,6 +211,7 @@ func (f *fakePanel) SetBody(c notch.Content) error { f.body = c; return f.bodyEr
 func (f *fakePanel) Expand() error                 { f.expanded = true; return f.expandErr }
 func (f *fakePanel) Collapse() error               { f.expanded = false; return f.hideErr }
 func (f *fakePanel) Close() error                  { f.closed = true; return f.closeErr }
+func (f *fakePanel) SetEarsFolded(b bool) error    { f.folded = b; return f.foldErr }
 
 func TestNotchForwardsToThePanel(t *testing.T) {
 	fp := &fakePanel{}
@@ -257,6 +260,22 @@ func TestOpen(t *testing.T) {
 	n, err := Open()
 	if err != nil || n == nil || n.p != fp {
 		t.Fatalf("Open = %v, %v", n, err)
+	}
+}
+
+func TestNotchFoldsTheEars(t *testing.T) {
+	fp := &fakePanel{}
+	n := &Notch{p: fp}
+	if err := n.FoldEars(true); err != nil || !fp.folded {
+		t.Fatalf("FoldEars(true) = %v, folded=%v", err, fp.folded)
+	}
+	if err := n.FoldEars(false); err != nil || fp.folded {
+		t.Fatalf("FoldEars(false) = %v, folded=%v", err, fp.folded)
+	}
+	boom := errors.New("boom")
+	fp.foldErr = boom
+	if err := n.FoldEars(true); !errors.Is(err, boom) {
+		t.Fatalf("FoldEars: %v", err)
 	}
 }
 

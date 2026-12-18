@@ -113,6 +113,29 @@ func Dial(path string) (*Client, error) {
 // Close drops the idle connections.
 func (c *Client) Close() { c.http.CloseIdleConnections() }
 
+// EarsAction says what to do with the ears of the notch.
+type EarsAction int32
+
+// The actions of Client.Ears.
+const (
+	// EarsState changes nothing and reports the state.
+	EarsState  = EarsAction(notchdv1.EarsAction_EARS_ACTION_UNSPECIFIED)
+	EarsFold   = EarsAction(notchdv1.EarsAction_EARS_ACTION_FOLD)
+	EarsUnfold = EarsAction(notchdv1.EarsAction_EARS_ACTION_UNFOLD)
+	EarsToggle = EarsAction(notchdv1.EarsAction_EARS_ACTION_TOGGLE)
+)
+
+// Ears folds, unfolds or toggles the ears of the notch, and reports whether
+// they are folded afterwards. Folded, the collapsed panel is exactly the notch,
+// which shows what is under the ears. It needs no session.
+func (c *Client) Ears(ctx context.Context, a EarsAction) (folded bool, err error) {
+	resp, err := c.rpc.Ears(ctx, connect.NewRequest(&notchdv1.EarsRequest{Action: notchdv1.EarsAction(a)}))
+	if err != nil {
+		return false, err
+	}
+	return resp.Msg.GetFolded(), nil
+}
+
 func icon(i Icon) *notchdv1.Icon {
 	if i.PNG == nil && i.Symbol == "" {
 		return nil
