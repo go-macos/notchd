@@ -67,8 +67,10 @@ executable, is never overwritten: the launch logs it on stderr and carries on.
 Prefer the Installer? Each release also carries `Notchd-<tag>-arm64.pkg` and
 `Notchd-<tag>-amd64.pkg` (with `.sha256`), built by
 [apppkg](https://github.com/go-macos/apppkg): unsigned, no install scripts, it
-installs Notchd.app for the current user into `~/Applications` without a
-password. Gatekeeper treats it like the image (open it with right-click, Open).
+enables both install domains (the whole disk and the user's home), so the
+Installer offers its usual choice: the default puts Notchd.app in
+`/Applications` and asks for an administrator password; "Install for me only"
+puts it in `~/Applications` without one. Gatekeeper treats it like the image (open it with right-click, Open).
 
 The images and packages are built in CI from the tag, on Linux, in pure Go
 (`internal/release/mkdmg`), and are reproducible: check out the tag, build the
