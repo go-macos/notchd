@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/go-macos/hotkey"
+	"github.com/go-macos/hotkey/shortcuts"
 	"github.com/go-macos/notchd/internal/core"
 	"github.com/go-macos/notchd/internal/server"
 )
@@ -22,7 +23,7 @@ func TestClaimOptions(t *testing.T) {
 	if o.Ladder == nil || len(o.Ladder) != 0 {
 		t.Errorf("ladder: %v", o.Ladder)
 	}
-	if o = claimOptions(defaultLadder()); !equalLadder(o.Ladder, defaultLadder()) {
+	if o = claimOptions(shortcuts.DefaultLadder()); !equalLadder(o.Ladder, shortcuts.DefaultLadder()) {
 		t.Errorf("ladder: %v", o.Ladder)
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -72,6 +73,36 @@ func TestRefuseLegacyConfig(t *testing.T) {
 	}
 	if err := refuseLegacyConfig(dir, conf); err != nil {
 		t.Fatalf("both files: %v", err)
+	}
+}
+
+// A Stat that fails for any reason but "not there" must stop the daemon, not
+// let an old config pass for an absent one.
+func TestRefuseLegacyConfigStatError(t *testing.T) {
+	if os.Geteuid() == 0 || runtime.GOOS == "windows" {
+		t.Skip("permission bits do not bind here")
+	}
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = os.Chmod(dir, 0o700) }()
+	if err := refuseLegacyConfig(dir, filepath.Join(dir, "new.hcl")); err == nil || !errors.Is(err, fs.ErrPermission) {
+		t.Fatalf("unreadable directory: %v", err)
+	}
+
+	// The legacy file is there and readable; the HCL one cannot be examined.
+	legacy := t.TempDir()
+	if err := os.WriteFile(filepath.Join(legacy, "config.json"), []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	locked := t.TempDir()
+	if err := os.Chmod(locked, 0); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = os.Chmod(locked, 0o700) }()
+	if err := refuseLegacyConfig(legacy, filepath.Join(locked, "notchd.hcl")); err == nil || !errors.Is(err, fs.ErrPermission) {
+		t.Fatalf("unreadable HCL directory: %v", err)
 	}
 }
 
@@ -215,17 +246,20 @@ func TestConfigFindings(t *testing.T) {
 		"unknown action": {"shortcut \"nope\" {\n  keys = \"off\"\n}\n", `c.hcl:1:10: unknown action "nope" (known: ears)`},
 		"duplicate": {"shortcut \"ears\" {\n  keys = \"off\"\n}\nshortcut \"ears\" {\n  keys = \"off\"\n}\n",
 			`c.hcl:4:10: shortcut "ears" is already set at line 1`},
-		"bad combo":        {"shortcut \"ears\" {\n  keys = \"ctrl+alt+nonsense\"\n}\n", "c.hcl:2:10: keys: "},
-		"no modifier":      {"shortcut \"ears\" {\n  keys = \"F8\"\n}\n", "c.hcl:2:10: keys: "},
-		"keys not string":  {"shortcut \"ears\" {\n  keys = [\"a\"]\n}\n", "c.hcl:2:10: keys must be a string"},
-		"no keys":          {"shortcut \"ears\" {\n}\n", `c.hcl:1:1: shortcut "ears" has no keys`},
-		"no label":         {"shortcut {\n}\n", "c.hcl:1:1: a shortcut takes one label"},
-		"two labels":       {"shortcut \"a\" \"b\" {\n}\n", "c.hcl:1:1: a shortcut takes one label"},
-		"unknown inner":    {"shortcut \"ears\" {\n  keys = \"off\"\n  key = 2\n}\n", `c.hcl:3:3: unknown setting "key" (known: keys)`},
-		"nested block":     {"shortcut \"ears\" {\n  keys = \"off\"\n  inner {\n  }\n}\n", "c.hcl:3:3: a shortcut holds no block"},
-		"unknown setting":  {"colour = 1\n", `c.hcl:1:1: unknown setting "colour" (known: fallback)`},
-		"unknown block":    {"bogus {\n}\n", `c.hcl:1:1: unknown block "bogus" (known: shortcut)`},
-		"bad modifier":     {"fallback = [\"ctrl\", \"bogus\"]\n", "c.hcl:1:12: fallback: "},
+		"bad combo":       {"shortcut \"ears\" {\n  keys = \"ctrl+alt+nonsense\"\n}\n", "c.hcl:2:10: keys: "},
+		"no modifier":     {"shortcut \"ears\" {\n  keys = \"F8\"\n}\n", "c.hcl:2:10: keys: "},
+		"keys not string": {"shortcut \"ears\" {\n  keys = [\"a\"]\n}\n", "c.hcl:2:10: keys must be a string"},
+		"no keys":         {"shortcut \"ears\" {\n}\n", `c.hcl:1:1: shortcut "ears" has no keys`},
+		"no label":        {"shortcut {\n}\n", "c.hcl:1:1: a shortcut takes one label"},
+		"two labels":      {"shortcut \"a\" \"b\" {\n}\n", "c.hcl:1:1: a shortcut takes one label"},
+		"unknown inner":   {"shortcut \"ears\" {\n  keys = \"off\"\n  key = 2\n}\n", `c.hcl:3:3: unknown setting "key" (known: keys)`},
+		"nested block":    {"shortcut \"ears\" {\n  keys = \"off\"\n  inner {\n  }\n}\n", "c.hcl:3:3: a shortcut holds no block"},
+		"unknown setting": {"colour = 1\n", `c.hcl:1:1: unknown setting "colour" (known: fallback)`},
+		"unknown block":   {"bogus {\n}\n", `c.hcl:1:1: unknown block "bogus" (known: shortcut)`},
+		// A bad entry is reported at its own position, not at the list start.
+		"bad modifier":     {"fallback = [\"ctrl\", \"bogus\"]\n", "c.hcl:1:21: fallback: "},
+		"fallback null":    {"fallback = null\n", "c.hcl:1:12: fallback must be a list"},
+		"fallback cmd":     {"fallback = [\"cmd\"]\n", "c.hcl:1:"},
 		"fallback string":  {"fallback = \"ctrl\"\n", "c.hcl:1:12: fallback must be a list"},
 		"syntax":           {"shortcut \"ears\" {\n", "c.hcl:"},
 		"syntax at no run": {"= 1\n", "c.hcl:1:"},
@@ -258,7 +292,7 @@ func TestConfigFindings(t *testing.T) {
 		t.Fatal("no error")
 	}
 	lines := strings.Split(err.Error(), "\n")
-	if len(lines) != 3 || !strings.Contains(lines[0], ":1:10:") || !strings.Contains(lines[1], ":4:12:") || !strings.Contains(lines[2], ":5:1:") {
+	if len(lines) != 3 || !strings.Contains(lines[0], ":1:10:") || !strings.Contains(lines[1], ":4:13:") || !strings.Contains(lines[2], ":5:1:") {
 		t.Fatalf("findings: %q", lines)
 	}
 }
