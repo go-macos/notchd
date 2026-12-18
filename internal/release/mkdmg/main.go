@@ -21,10 +21,12 @@ import (
 	"github.com/go-hamadryad/hamadryad/cobra"
 	"github.com/go-macos/appbundle"
 	"github.com/go-macos/appdmg"
+	"github.com/go-macos/apppkg"
 )
 
 const (
 	appName    = "Notchd"
+	exeName    = "notchd"
 	identifier = "io.github.go-macos.notchd"
 )
 
@@ -33,6 +35,9 @@ const (
 var epoch = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 
 var osExit = os.Exit
+
+// buildBundle assembles Notchd.app; a seam, so a test can read the Spec.
+var buildBundle = appbundle.Build
 
 func main() {
 	if err := RootCmd().Execute(); err != nil {
@@ -105,14 +110,16 @@ func build(exe, version, out string) (string, error) {
 		func() (err error) { work, err = os.MkdirTemp(filepath.Dir(outAbs), ".mkdmg-"); return },
 		func() (err error) { icon, err = icns(); return },
 		func() (err error) {
-			bundle, err = appbundle.Build(appbundle.Spec{
-				Dir:        work,
-				Name:       appName,
-				Identifier: identifier,
-				Version:    strings.TrimPrefix(version, "v"),
-				Executable: exe,
-				Accessory:  true,
-				Icon:       icon,
+			bundle, err = buildBundle(appbundle.Spec{
+				Dir:  work,
+				Name: appName,
+				// The Finder says Notchd; the command line says notchd.
+				ExecutableName: exeName,
+				Identifier:     identifier,
+				Version:        strings.TrimPrefix(version, "v"),
+				Executable:     exe,
+				Accessory:      true,
+				Icon:           icon,
 			})
 			return
 		},
@@ -137,13 +144,35 @@ func build(exe, version, out string) (string, error) {
 				Time:             epoch,
 			})
 		},
-		func() (err error) { sum, err = sha256File(outAbs); return },
+		func() (err error) { sum, err = writeSum(outAbs); return },
+		// The same app as a .pkg for the Installer: unsigned, no scripts,
+		// installs for the current user into ~/Applications.
 		func() error {
-			line := sum + "  " + filepath.Base(outAbs) + "\n"
-			return os.WriteFile(outAbs+".sha256", []byte(line), 0o644)
+			return apppkg.Build(apppkg.Spec{
+				Output:     pkgPath(outAbs),
+				App:        bundle.Path,
+				Title:      appName,
+				Identifier: identifier,
+				Version:    strings.TrimPrefix(version, "v"),
+			})
 		},
+		func() error { _, err := writeSum(pkgPath(outAbs)); return err },
 	)
 	return sum, err
+}
+
+// pkgPath is the .pkg written beside the .dmg: Notchd-v1-arm64.dmg gives
+// Notchd-v1-arm64.pkg.
+func pkgPath(dmg string) string { return strings.TrimSuffix(dmg, ".dmg") + ".pkg" }
+
+// writeSum writes <path>.sha256 and returns the checksum.
+func writeSum(path string) (string, error) {
+	sum, err := sha256File(path)
+	if err != nil {
+		return "", err
+	}
+	line := sum + "  " + filepath.Base(path) + "\n"
+	return sum, os.WriteFile(path+".sha256", []byte(line), 0o644)
 }
 
 // icns packs the drawn icon at the sizes the system asks for.

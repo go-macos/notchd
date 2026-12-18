@@ -54,11 +54,23 @@ installer: it is a per-user program.
 
 The first launch registers Notchd as a login item (SMAppService, best effort:
 a refusal is printed on stderr and the daemon still runs) and starts the
-daemon. It has no Dock tile and no menu-bar item (`LSUIElement`). The command
-line client of an installed copy is
-`/Applications/Notchd.app/Contents/MacOS/Notchd ctl ping`.
+daemon. It has no Dock tile and no menu-bar item (`LSUIElement`). The bundle is
+called Notchd.app in the Finder, its executable is lower-case:
+`/Applications/Notchd.app/Contents/MacOS/notchd ctl ping`.
 
-The images are built in CI from the tag, on Linux, in pure Go
+Each launch also makes `~/.local/bin/notchd` a symbolic link to the executable
+of the running bundle (created if missing, repointed if it still points at an
+older Notchd.app), so `notchd ctl ping` works from a shell once `~/.local/bin`
+is on your `PATH`. A regular file, or a link to anything that is not a Notchd
+executable, is never overwritten: the launch logs it on stderr and carries on.
+
+Prefer the Installer? Each release also carries `Notchd-<tag>-arm64.pkg` and
+`Notchd-<tag>-amd64.pkg` (with `.sha256`), built by
+[apppkg](https://github.com/go-macos/apppkg): unsigned, no install scripts, it
+installs Notchd.app for the current user into `~/Applications` without a
+password. Gatekeeper treats it like the image (open it with right-click, Open).
+
+The images and packages are built in CI from the tag, on Linux, in pure Go
 (`internal/release/mkdmg`), and are reproducible: check out the tag, build the
 darwin executable with the flags of `.github/workflows/release.yml`, run
 `go run ./internal/release/mkdmg` under `umask 022`, and the SHA-256 is the

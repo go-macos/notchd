@@ -2,6 +2,8 @@ package main
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -28,11 +30,36 @@ func TestBareLaunch(t *testing.T) {
 		t.Fatalf("outside a bundle: %q %v reg=%d started=%d", out, err, f.reg, started)
 	}
 
-	runningBundle = func() (appbundle.Bundle, bool) { return appbundle.Bundle{Name: "notchd"}, true }
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	bundlePath := filepath.Join(t.TempDir(), "Notchd.app")
+	runningBundle = func() (appbundle.Bundle, bool) {
+		return appbundle.Bundle{Path: bundlePath, Name: "Notchd"}, true
+	}
 	out, err = run(t)
 	if err != nil || f.reg != 1 || started != 1 || !strings.Contains(out, "login item: "+f.st.String()) {
 		t.Fatalf("inside a bundle: %q %v reg=%d started=%d", out, err, f.reg, started)
 	}
+	// The command line is linked to this bundle's executable, and said so.
+	if !strings.Contains(out, "command link: created") {
+		t.Errorf("no command link line: %q", out)
+	}
+	if got, err := os.Readlink(filepath.Join(home, ".local", "bin", "notchd")); err != nil ||
+		got != filepath.Join(bundlePath, "Contents", "MacOS", "notchd") {
+		t.Errorf("link = %q, %v", got, err)
+	}
+	// A link that cannot be made is reported and does not stop the daemon.
+	if err := os.Remove(filepath.Join(home, ".local", "bin", "notchd")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, ".local", "bin", "notchd"), nil, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	out, err = run(t)
+	if err != nil || started != 2 || !strings.Contains(out, "command link:") || !strings.Contains(out, "left alone") {
+		t.Fatalf("link refused: %q %v started=%d", out, err, started)
+	}
+	started = 1
 
 	// A refused registration is reported and does not stop the daemon.
 	boom := errors.New("boom")

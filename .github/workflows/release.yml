@@ -1,7 +1,8 @@
 name: release
 
-# A published release gets Notchd.app, packaged as a drag-to-install .dmg for
-# each architecture, and a SHA-256 beside each. Pure Go end to end
+# A published release gets Notchd.app, packaged as a drag-to-install .dmg and
+# as an Installer .pkg for each architecture, and a SHA-256 beside each (mkdmg
+# writes both; dist/* uploads them all). Pure Go end to end
 # (CGO_ENABLED=0, purego), so an ubuntu runner builds it: there is no macOS
 # runner to starve and no secret beyond the job's own GITHUB_TOKEN.
 #
@@ -38,7 +39,7 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version: '1.27.5'
-      - name: build one image per architecture
+      - name: build one image and one package per architecture
         run: |
           set -eu
           mkdir -p dist

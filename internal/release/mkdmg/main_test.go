@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/go-macos/appbundle"
 )
 
 func fakeExe(t *testing.T, body string) string {
@@ -58,9 +60,41 @@ func TestBuildWritesImageAndChecksum(t *testing.T) {
 	if !strings.HasPrefix(out, want) {
 		t.Fatalf("stdout = %q", out)
 	}
+	pkg := filepath.Join(filepath.Dir(dmg), "Notchd-v9.9.9-arm64.pkg")
+	if st, err := os.Stat(pkg); err != nil || st.Size() < 512 {
+		t.Fatalf("package missing or tiny: %v %v", st, err)
+	}
+	pkgSum, err := sha256File(pkg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	side, err := os.ReadFile(pkg + ".sha256")
+	if err != nil || string(side) != pkgSum+"  Notchd-v9.9.9-arm64.pkg\n" {
+		t.Fatalf("package sidecar = %q (%v)", side, err)
+	}
 	left, _ := filepath.Glob(filepath.Join(filepath.Dir(dmg), ".mkdmg-*"))
 	if len(left) != 0 {
 		t.Fatalf("work directory left behind: %v", left)
+	}
+}
+
+// The executable is lower-case while the bundle keeps its Finder name; the
+// plist and the file under Contents/MacOS follow from the Spec.
+func TestBundleSpecKeepsTheFinderNameAndLowercasesTheExecutable(t *testing.T) {
+	var got appbundle.Spec
+	old := buildBundle
+	t.Cleanup(func() { buildBundle = old })
+	buildBundle = func(s appbundle.Spec) (appbundle.Bundle, error) {
+		got = s
+		return old(s)
+	}
+	exe := fakeExe(t, "#!/bin/sh\necho hi\n")
+	dmg := filepath.Join(t.TempDir(), "Notchd-v9.9.9-arm64.dmg")
+	if _, err := run(t, "--exe", exe, "--version", "v9.9.9", "--out", dmg); err != nil {
+		t.Fatal(err)
+	}
+	if got.Name != "Notchd" || got.ExecutableName != "notchd" {
+		t.Fatalf("Name %q, ExecutableName %q", got.Name, got.ExecutableName)
 	}
 }
 
@@ -84,6 +118,11 @@ func TestBuildIsReproducible(t *testing.T) {
 			t.Fatal(err)
 		}
 		sums[i] = s
+		p, err := sha256File(filepath.Join(filepath.Dir(dmg), "n.pkg"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		sums[i] += p
 	}
 	if sums[0] != sums[1] {
 		t.Fatalf("two builds differ: %s vs %s", sums[0], sums[1])
@@ -188,6 +227,16 @@ func TestStampingAMissingPathFails(t *testing.T) {
 	st, _ := os.Stat(f)
 	if !st.ModTime().Equal(epoch) {
 		t.Errorf("mtime = %v, want %v", st.ModTime(), epoch)
+	}
+}
+
+func TestWriteSumOfAMissingFileFails(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "nope.pkg")
+	if _, err := writeSum(p); err == nil {
+		t.Fatal("a missing file was summed")
+	}
+	if _, err := os.Stat(p + ".sha256"); err == nil {
+		t.Fatal("a sidecar was written for a missing file")
 	}
 }
 
