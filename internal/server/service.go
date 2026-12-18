@@ -7,6 +7,7 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"connectrpc.com/connect"
@@ -111,6 +112,28 @@ func (s *Service) Notify(_ context.Context, r *connect.Request[notchdv1.NotifyRe
 		return nil, fail(err)
 	}
 	return connect.NewResponse(&notchdv1.NotifyResponse{Position: uint32(pos)}), nil
+}
+
+// Ears folds, unfolds or toggles the ears, or just reports their state.
+func (s *Service) Ears(_ context.Context, r *connect.Request[notchdv1.EarsRequest]) (*connect.Response[notchdv1.EarsResponse], error) {
+	var folded bool
+	var err error
+	switch a := r.Msg.GetAction(); a {
+	case notchdv1.EarsAction_EARS_ACTION_UNSPECIFIED:
+		folded = s.A.EarsFolded()
+	case notchdv1.EarsAction_EARS_ACTION_FOLD:
+		folded, err = s.A.SetEarsFolded(true)
+	case notchdv1.EarsAction_EARS_ACTION_UNFOLD:
+		folded, err = s.A.SetEarsFolded(false)
+	case notchdv1.EarsAction_EARS_ACTION_TOGGLE:
+		folded, err = s.A.ToggleEars()
+	default:
+		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("unknown ears action %d", a))
+	}
+	if err != nil {
+		return nil, fail(err)
+	}
+	return connect.NewResponse(&notchdv1.EarsResponse{Folded: folded}), nil
 }
 
 func toEvent(e core.Event) *notchdv1.Event {

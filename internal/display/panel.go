@@ -13,6 +13,7 @@ type panel interface {
 	SetBody(c notch.Content) error
 	Expand() error
 	Collapse() error
+	SetEarsFolded(folded bool) error
 	Close() error
 }
 
@@ -66,6 +67,13 @@ func (n *Notch) Hide() error {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	return n.p.Collapse()
+}
+
+// FoldEars implements core.Display.
+func (n *Notch) FoldEars(folded bool) error {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.p.SetEarsFolded(folded)
 }
 
 // Close removes the panel.

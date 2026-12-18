@@ -75,6 +75,59 @@ func (Side) EnumDescriptor() ([]byte, []int) {
 	return file_notchd_v1_notchd_proto_rawDescGZIP(), []int{0}
 }
 
+type EarsAction int32
+
+const (
+	// EARS_ACTION_UNSPECIFIED changes nothing and reports the current state.
+	EarsAction_EARS_ACTION_UNSPECIFIED EarsAction = 0
+	EarsAction_EARS_ACTION_FOLD        EarsAction = 1
+	EarsAction_EARS_ACTION_UNFOLD      EarsAction = 2
+	EarsAction_EARS_ACTION_TOGGLE      EarsAction = 3
+)
+
+// Enum value maps for EarsAction.
+var (
+	EarsAction_name = map[int32]string{
+		0: "EARS_ACTION_UNSPECIFIED",
+		1: "EARS_ACTION_FOLD",
+		2: "EARS_ACTION_UNFOLD",
+		3: "EARS_ACTION_TOGGLE",
+	}
+	EarsAction_value = map[string]int32{
+		"EARS_ACTION_UNSPECIFIED": 0,
+		"EARS_ACTION_FOLD":        1,
+		"EARS_ACTION_UNFOLD":      2,
+		"EARS_ACTION_TOGGLE":      3,
+	}
+)
+
+func (x EarsAction) Enum() *EarsAction {
+	p := new(EarsAction)
+	*p = x
+	return p
+}
+
+func (x EarsAction) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (EarsAction) Descriptor() protoreflect.EnumDescriptor {
+	return file_notchd_v1_notchd_proto_enumTypes[1].Descriptor()
+}
+
+func (EarsAction) Type() protoreflect.EnumType {
+	return &file_notchd_v1_notchd_proto_enumTypes[1]
+}
+
+func (x EarsAction) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use EarsAction.Descriptor instead.
+func (EarsAction) EnumDescriptor() ([]byte, []int) {
+	return file_notchd_v1_notchd_proto_rawDescGZIP(), []int{1}
+}
+
 type Dismissed_Reason int32
 
 const (
@@ -111,11 +164,11 @@ func (x Dismissed_Reason) String() string {
 }
 
 func (Dismissed_Reason) Descriptor() protoreflect.EnumDescriptor {
-	return file_notchd_v1_notchd_proto_enumTypes[1].Descriptor()
+	return file_notchd_v1_notchd_proto_enumTypes[2].Descriptor()
 }
 
 func (Dismissed_Reason) Type() protoreflect.EnumType {
-	return &file_notchd_v1_notchd_proto_enumTypes[1]
+	return &file_notchd_v1_notchd_proto_enumTypes[2]
 }
 
 func (x Dismissed_Reason) Number() protoreflect.EnumNumber {
@@ -1139,6 +1192,100 @@ func (x *Evicted) GetSide() Side {
 	return Side_SIDE_UNSPECIFIED
 }
 
+// EarsRequest folds or unfolds the ears of the notch. Folded, the collapsed
+// panel is exactly the notch and no ear shows, so what is under the ears (the
+// menu bar status icons) is visible; an expanded panel still drops down.
+// It is the user's own switch, not a session's: it needs no session, and it
+// outlives every one.
+type EarsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Action        EarsAction             `protobuf:"varint,1,opt,name=action,proto3,enum=notchd.v1.EarsAction" json:"action,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *EarsRequest) Reset() {
+	*x = EarsRequest{}
+	mi := &file_notchd_v1_notchd_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EarsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EarsRequest) ProtoMessage() {}
+
+func (x *EarsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_notchd_v1_notchd_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EarsRequest.ProtoReflect.Descriptor instead.
+func (*EarsRequest) Descriptor() ([]byte, []int) {
+	return file_notchd_v1_notchd_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *EarsRequest) GetAction() EarsAction {
+	if x != nil {
+		return x.Action
+	}
+	return EarsAction_EARS_ACTION_UNSPECIFIED
+}
+
+type EarsResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// folded is the state after the request.
+	Folded        bool `protobuf:"varint,1,opt,name=folded,proto3" json:"folded,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *EarsResponse) Reset() {
+	*x = EarsResponse{}
+	mi := &file_notchd_v1_notchd_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EarsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EarsResponse) ProtoMessage() {}
+
+func (x *EarsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_notchd_v1_notchd_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EarsResponse.ProtoReflect.Descriptor instead.
+func (*EarsResponse) Descriptor() ([]byte, []int) {
+	return file_notchd_v1_notchd_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *EarsResponse) GetFolded() bool {
+	if x != nil {
+		return x.Folded
+	}
+	return false
+}
+
 var File_notchd_v1_notchd_proto protoreflect.FileDescriptor
 
 const file_notchd_v1_notchd_proto_rawDesc = "" +
@@ -1212,12 +1359,22 @@ const file_notchd_v1_notchd_proto_rawDesc = "" +
 	"\x0fREASON_REPLACED\x10\x02\x12\x18\n" +
 	"\x14REASON_QUEUE_EXPIRED\x10\x03\".\n" +
 	"\aEvicted\x12#\n" +
-	"\x04side\x18\x01 \x01(\x0e2\x0f.notchd.v1.SideR\x04side*;\n" +
+	"\x04side\x18\x01 \x01(\x0e2\x0f.notchd.v1.SideR\x04side\"<\n" +
+	"\vEarsRequest\x12-\n" +
+	"\x06action\x18\x01 \x01(\x0e2\x15.notchd.v1.EarsActionR\x06action\"&\n" +
+	"\fEarsResponse\x12\x16\n" +
+	"\x06folded\x18\x01 \x01(\bR\x06folded*;\n" +
 	"\x04Side\x12\x14\n" +
 	"\x10SIDE_UNSPECIFIED\x10\x00\x12\r\n" +
 	"\tSIDE_LEFT\x10\x01\x12\x0e\n" +
 	"\n" +
-	"SIDE_RIGHT\x10\x022\xfd\x02\n" +
+	"SIDE_RIGHT\x10\x02*o\n" +
+	"\n" +
+	"EarsAction\x12\x1b\n" +
+	"\x17EARS_ACTION_UNSPECIFIED\x10\x00\x12\x14\n" +
+	"\x10EARS_ACTION_FOLD\x10\x01\x12\x16\n" +
+	"\x12EARS_ACTION_UNFOLD\x10\x02\x12\x16\n" +
+	"\x12EARS_ACTION_TOGGLE\x10\x032\xb6\x03\n" +
 	"\x06Notchd\x12C\n" +
 	"\bRegister\x12\x1a.notchd.v1.RegisterRequest\x1a\x1b.notchd.v1.RegisterResponse\x12<\n" +
 	"\n" +
@@ -1225,7 +1382,8 @@ const file_notchd_v1_notchd_proto_rawDesc = "" +
 	"\x06SetEar\x12\x18.notchd.v1.SetEarRequest\x1a\x10.notchd.v1.Empty\x12C\n" +
 	"\bShowMenu\x12\x1a.notchd.v1.ShowMenuRequest\x1a\x1b.notchd.v1.ShowMenuResponse\x12=\n" +
 	"\x06Notify\x12\x18.notchd.v1.NotifyRequest\x1a\x19.notchd.v1.NotifyResponse\x126\n" +
-	"\x06Events\x12\x18.notchd.v1.EventsRequest\x1a\x10.notchd.v1.Event0\x01B3Z1github.com/go-macos/notchd/gen/notchd/v1;notchdv1b\x06proto3"
+	"\x06Events\x12\x18.notchd.v1.EventsRequest\x1a\x10.notchd.v1.Event0\x01\x127\n" +
+	"\x04Ears\x12\x16.notchd.v1.EarsRequest\x1a\x17.notchd.v1.EarsResponseB3Z1github.com/go-macos/notchd/gen/notchd/v1;notchdv1b\x06proto3"
 
 var (
 	file_notchd_v1_notchd_proto_rawDescOnce sync.Once
@@ -1239,61 +1397,67 @@ func file_notchd_v1_notchd_proto_rawDescGZIP() []byte {
 	return file_notchd_v1_notchd_proto_rawDescData
 }
 
-var file_notchd_v1_notchd_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_notchd_v1_notchd_proto_msgTypes = make([]protoimpl.MessageInfo, 18)
+var file_notchd_v1_notchd_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
+var file_notchd_v1_notchd_proto_msgTypes = make([]protoimpl.MessageInfo, 20)
 var file_notchd_v1_notchd_proto_goTypes = []any{
 	(Side)(0),                 // 0: notchd.v1.Side
-	(Dismissed_Reason)(0),     // 1: notchd.v1.Dismissed.Reason
-	(*Icon)(nil),              // 2: notchd.v1.Icon
-	(*RegisterRequest)(nil),   // 3: notchd.v1.RegisterRequest
-	(*RegisterResponse)(nil),  // 4: notchd.v1.RegisterResponse
-	(*UnregisterRequest)(nil), // 5: notchd.v1.UnregisterRequest
-	(*Empty)(nil),             // 6: notchd.v1.Empty
-	(*SetEarRequest)(nil),     // 7: notchd.v1.SetEarRequest
-	(*MenuItem)(nil),          // 8: notchd.v1.MenuItem
-	(*ShowMenuRequest)(nil),   // 9: notchd.v1.ShowMenuRequest
-	(*ShowMenuResponse)(nil),  // 10: notchd.v1.ShowMenuResponse
-	(*Progress)(nil),          // 11: notchd.v1.Progress
-	(*NotifyRequest)(nil),     // 12: notchd.v1.NotifyRequest
-	(*NotifyResponse)(nil),    // 13: notchd.v1.NotifyResponse
-	(*EventsRequest)(nil),     // 14: notchd.v1.EventsRequest
-	(*Event)(nil),             // 15: notchd.v1.Event
-	(*Attached)(nil),          // 16: notchd.v1.Attached
-	(*MenuSelected)(nil),      // 17: notchd.v1.MenuSelected
-	(*Dismissed)(nil),         // 18: notchd.v1.Dismissed
-	(*Evicted)(nil),           // 19: notchd.v1.Evicted
+	(EarsAction)(0),           // 1: notchd.v1.EarsAction
+	(Dismissed_Reason)(0),     // 2: notchd.v1.Dismissed.Reason
+	(*Icon)(nil),              // 3: notchd.v1.Icon
+	(*RegisterRequest)(nil),   // 4: notchd.v1.RegisterRequest
+	(*RegisterResponse)(nil),  // 5: notchd.v1.RegisterResponse
+	(*UnregisterRequest)(nil), // 6: notchd.v1.UnregisterRequest
+	(*Empty)(nil),             // 7: notchd.v1.Empty
+	(*SetEarRequest)(nil),     // 8: notchd.v1.SetEarRequest
+	(*MenuItem)(nil),          // 9: notchd.v1.MenuItem
+	(*ShowMenuRequest)(nil),   // 10: notchd.v1.ShowMenuRequest
+	(*ShowMenuResponse)(nil),  // 11: notchd.v1.ShowMenuResponse
+	(*Progress)(nil),          // 12: notchd.v1.Progress
+	(*NotifyRequest)(nil),     // 13: notchd.v1.NotifyRequest
+	(*NotifyResponse)(nil),    // 14: notchd.v1.NotifyResponse
+	(*EventsRequest)(nil),     // 15: notchd.v1.EventsRequest
+	(*Event)(nil),             // 16: notchd.v1.Event
+	(*Attached)(nil),          // 17: notchd.v1.Attached
+	(*MenuSelected)(nil),      // 18: notchd.v1.MenuSelected
+	(*Dismissed)(nil),         // 19: notchd.v1.Dismissed
+	(*Evicted)(nil),           // 20: notchd.v1.Evicted
+	(*EarsRequest)(nil),       // 21: notchd.v1.EarsRequest
+	(*EarsResponse)(nil),      // 22: notchd.v1.EarsResponse
 }
 var file_notchd_v1_notchd_proto_depIdxs = []int32{
-	2,  // 0: notchd.v1.RegisterRequest.icon:type_name -> notchd.v1.Icon
+	3,  // 0: notchd.v1.RegisterRequest.icon:type_name -> notchd.v1.Icon
 	0,  // 1: notchd.v1.SetEarRequest.side:type_name -> notchd.v1.Side
-	2,  // 2: notchd.v1.SetEarRequest.icon:type_name -> notchd.v1.Icon
-	2,  // 3: notchd.v1.MenuItem.icon:type_name -> notchd.v1.Icon
-	8,  // 4: notchd.v1.MenuItem.submenu:type_name -> notchd.v1.MenuItem
-	8,  // 5: notchd.v1.ShowMenuRequest.items:type_name -> notchd.v1.MenuItem
-	11, // 6: notchd.v1.NotifyRequest.progress:type_name -> notchd.v1.Progress
-	17, // 7: notchd.v1.Event.menu_selected:type_name -> notchd.v1.MenuSelected
-	18, // 8: notchd.v1.Event.dismissed:type_name -> notchd.v1.Dismissed
-	19, // 9: notchd.v1.Event.evicted:type_name -> notchd.v1.Evicted
-	16, // 10: notchd.v1.Event.attached:type_name -> notchd.v1.Attached
-	1,  // 11: notchd.v1.Dismissed.reason:type_name -> notchd.v1.Dismissed.Reason
+	3,  // 2: notchd.v1.SetEarRequest.icon:type_name -> notchd.v1.Icon
+	3,  // 3: notchd.v1.MenuItem.icon:type_name -> notchd.v1.Icon
+	9,  // 4: notchd.v1.MenuItem.submenu:type_name -> notchd.v1.MenuItem
+	9,  // 5: notchd.v1.ShowMenuRequest.items:type_name -> notchd.v1.MenuItem
+	12, // 6: notchd.v1.NotifyRequest.progress:type_name -> notchd.v1.Progress
+	18, // 7: notchd.v1.Event.menu_selected:type_name -> notchd.v1.MenuSelected
+	19, // 8: notchd.v1.Event.dismissed:type_name -> notchd.v1.Dismissed
+	20, // 9: notchd.v1.Event.evicted:type_name -> notchd.v1.Evicted
+	17, // 10: notchd.v1.Event.attached:type_name -> notchd.v1.Attached
+	2,  // 11: notchd.v1.Dismissed.reason:type_name -> notchd.v1.Dismissed.Reason
 	0,  // 12: notchd.v1.Evicted.side:type_name -> notchd.v1.Side
-	3,  // 13: notchd.v1.Notchd.Register:input_type -> notchd.v1.RegisterRequest
-	5,  // 14: notchd.v1.Notchd.Unregister:input_type -> notchd.v1.UnregisterRequest
-	7,  // 15: notchd.v1.Notchd.SetEar:input_type -> notchd.v1.SetEarRequest
-	9,  // 16: notchd.v1.Notchd.ShowMenu:input_type -> notchd.v1.ShowMenuRequest
-	12, // 17: notchd.v1.Notchd.Notify:input_type -> notchd.v1.NotifyRequest
-	14, // 18: notchd.v1.Notchd.Events:input_type -> notchd.v1.EventsRequest
-	4,  // 19: notchd.v1.Notchd.Register:output_type -> notchd.v1.RegisterResponse
-	6,  // 20: notchd.v1.Notchd.Unregister:output_type -> notchd.v1.Empty
-	6,  // 21: notchd.v1.Notchd.SetEar:output_type -> notchd.v1.Empty
-	10, // 22: notchd.v1.Notchd.ShowMenu:output_type -> notchd.v1.ShowMenuResponse
-	13, // 23: notchd.v1.Notchd.Notify:output_type -> notchd.v1.NotifyResponse
-	15, // 24: notchd.v1.Notchd.Events:output_type -> notchd.v1.Event
-	19, // [19:25] is the sub-list for method output_type
-	13, // [13:19] is the sub-list for method input_type
-	13, // [13:13] is the sub-list for extension type_name
-	13, // [13:13] is the sub-list for extension extendee
-	0,  // [0:13] is the sub-list for field type_name
+	1,  // 13: notchd.v1.EarsRequest.action:type_name -> notchd.v1.EarsAction
+	4,  // 14: notchd.v1.Notchd.Register:input_type -> notchd.v1.RegisterRequest
+	6,  // 15: notchd.v1.Notchd.Unregister:input_type -> notchd.v1.UnregisterRequest
+	8,  // 16: notchd.v1.Notchd.SetEar:input_type -> notchd.v1.SetEarRequest
+	10, // 17: notchd.v1.Notchd.ShowMenu:input_type -> notchd.v1.ShowMenuRequest
+	13, // 18: notchd.v1.Notchd.Notify:input_type -> notchd.v1.NotifyRequest
+	15, // 19: notchd.v1.Notchd.Events:input_type -> notchd.v1.EventsRequest
+	21, // 20: notchd.v1.Notchd.Ears:input_type -> notchd.v1.EarsRequest
+	5,  // 21: notchd.v1.Notchd.Register:output_type -> notchd.v1.RegisterResponse
+	7,  // 22: notchd.v1.Notchd.Unregister:output_type -> notchd.v1.Empty
+	7,  // 23: notchd.v1.Notchd.SetEar:output_type -> notchd.v1.Empty
+	11, // 24: notchd.v1.Notchd.ShowMenu:output_type -> notchd.v1.ShowMenuResponse
+	14, // 25: notchd.v1.Notchd.Notify:output_type -> notchd.v1.NotifyResponse
+	16, // 26: notchd.v1.Notchd.Events:output_type -> notchd.v1.Event
+	22, // 27: notchd.v1.Notchd.Ears:output_type -> notchd.v1.EarsResponse
+	21, // [21:28] is the sub-list for method output_type
+	14, // [14:21] is the sub-list for method input_type
+	14, // [14:14] is the sub-list for extension type_name
+	14, // [14:14] is the sub-list for extension extendee
+	0,  // [0:14] is the sub-list for field type_name
 }
 
 func init() { file_notchd_v1_notchd_proto_init() }
@@ -1312,8 +1476,8 @@ func file_notchd_v1_notchd_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_notchd_v1_notchd_proto_rawDesc), len(file_notchd_v1_notchd_proto_rawDesc)),
-			NumEnums:      2,
-			NumMessages:   18,
+			NumEnums:      3,
+			NumMessages:   20,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -21,6 +21,21 @@ type fakeDisplay struct {
 	shown       []string
 	hides       int
 	sel         func(int)
+	folds       []bool
+	foldErr     error
+}
+
+func (f *fakeDisplay) FoldEars(b bool) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.folds = append(f.folds, b)
+	return f.foldErr
+}
+
+func (f *fakeDisplay) folded() []bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]bool(nil), f.folds...)
 }
 
 func (f *fakeDisplay) SetEars(l, r *core.EarSpec) error {

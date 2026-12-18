@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 
 	"github.com/go-hamadryad/hamadryad/cobra"
@@ -40,26 +41,40 @@ func loadPriorities(path string) (map[string]int, error) {
 }
 
 func startCmd() *cobra.Command {
-	var socket, prios string
+	var socket, prios, conf string
 	var trace bool
 	c := &cobra.Command{
 		Use:   "start",
 		Short: "Run the daemon: own the notch and serve the socket",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return runDaemon(cmd, socket, prios, trace)
+			return runDaemon(cmd, socket, prios, conf, trace)
 		},
 	}
+	c.Flags().StringVar(&conf, "config", "", "config file (default: notchd/config.json under the user config directory)")
 	c.Flags().StringVar(&socket, "socket", "", "socket path (default: under the user config directory)")
 	c.Flags().StringVar(&prios, "priorities", "", "JSON file {\"app\": priority} for ear arbitration")
 	c.Flags().BoolVar(&trace, "trace", false, "log every session and display call to stderr")
 	return c
 }
 
-// runDaemon loads the priorities, resolves the socket and runs the daemon on
-// the display loop. An empty socket is the default one.
-func runDaemon(cmd *cobra.Command, socket, prios string, trace bool) error {
+// runDaemon loads the priorities and the config, resolves the socket and runs
+// the daemon on the display loop. An empty socket is the default one, an empty
+// conf is the default config file. The ears start as they were left, and every
+// change is saved.
+func runDaemon(cmd *cobra.Command, socket, prios, conf string, trace bool) error {
 	p, err := loadPriorities(prios)
+	if err != nil {
+		return err
+	}
+	dir, err := stateDir()
+	if err != nil {
+		return err
+	}
+	if conf == "" {
+		conf = filepath.Join(dir, "config.json")
+	}
+	fc, err := loadConfig(conf)
 	if err != nil {
 		return err
 	}
@@ -68,26 +83,37 @@ func runDaemon(cmd *cobra.Command, socket, prios string, trace bool) error {
 			return err
 		}
 	}
+	statePath := filepath.Join(dir, "state.json")
 	return runStart(func(d core.Display) error {
-		cfg := core.Config{Priorities: p}
+		cfg := core.Config{Priorities: p, EarsFolded: loadState(statePath).EarsFolded}
+		w := cmd.ErrOrStderr()
+		cfg.OnFold = func(folded bool) {
+			if err := saveState(statePath, fileState{EarsFolded: folded}); err != nil {
+				fmt.Fprintln(w, "notchd: saving the ears state:", err)
+			}
+		}
 		if trace {
-			w := cmd.ErrOrStderr()
 			d = traceDisplay{Display: d, w: w}
 			cfg.Log = func(f string, a ...any) { fmt.Fprintf(w, "log: "+f+"\n", a...) }
 		}
-		return serve(cmd, socket, d, cfg)
+		return serve(cmd, socket, d, cfg, earsHotkey(cmd, fc.EarsHotkey))
 	})
 }
 
-// serve runs the service on socket until SIGINT or SIGTERM.
-func serve(cmd *cobra.Command, socket string, d core.Display, cfg core.Config) error {
+// serve runs the service on socket until SIGINT or SIGTERM. Each step is run
+// once the arbiter exists, and the function it returns once the service ends.
+func serve(cmd *cobra.Command, socket string, d core.Display, cfg core.Config, steps ...func(*core.Arbiter) func()) error {
 	l, err := server.Listen(socket)
 	if err != nil {
 		return err
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	a := core.New(d, cfg)
+	for _, step := range steps {
+		defer step(a)()
+	}
 	fmt.Fprintln(cmd.ErrOrStderr(), "notchd: listening on", socket)
 	// Serve returns nil when ctx ends.
-	return server.Serve(ctx, l, &server.Service{A: core.New(d, cfg)})
+	return server.Serve(ctx, l, &server.Service{A: a})
 }

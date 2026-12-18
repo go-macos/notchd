@@ -49,6 +49,8 @@ const (
 	NotchdNotifyProcedure = "/notchd.v1.Notchd/Notify"
 	// NotchdEventsProcedure is the fully-qualified name of the Notchd's Events RPC.
 	NotchdEventsProcedure = "/notchd.v1.Notchd/Events"
+	// NotchdEarsProcedure is the fully-qualified name of the Notchd's Ears RPC.
+	NotchdEarsProcedure = "/notchd.v1.Notchd/Ears"
 )
 
 // NotchdClient is a client for the notchd.v1.Notchd service.
@@ -59,6 +61,7 @@ type NotchdClient interface {
 	ShowMenu(context.Context, *connect.Request[v1.ShowMenuRequest]) (*connect.Response[v1.ShowMenuResponse], error)
 	Notify(context.Context, *connect.Request[v1.NotifyRequest]) (*connect.Response[v1.NotifyResponse], error)
 	Events(context.Context, *connect.Request[v1.EventsRequest]) (*connect.ServerStreamForClient[v1.Event], error)
+	Ears(context.Context, *connect.Request[v1.EarsRequest]) (*connect.Response[v1.EarsResponse], error)
 }
 
 // NewNotchdClient constructs a client for the notchd.v1.Notchd service. By default, it uses the
@@ -108,6 +111,12 @@ func NewNotchdClient(httpClient connect.HTTPClient, baseURL string, opts ...conn
 			connect.WithSchema(notchdMethods.ByName("Events")),
 			connect.WithClientOptions(opts...),
 		),
+		ears: connect.NewClient[v1.EarsRequest, v1.EarsResponse](
+			httpClient,
+			baseURL+NotchdEarsProcedure,
+			connect.WithSchema(notchdMethods.ByName("Ears")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -119,6 +128,7 @@ type notchdClient struct {
 	showMenu   *connect.Client[v1.ShowMenuRequest, v1.ShowMenuResponse]
 	notify     *connect.Client[v1.NotifyRequest, v1.NotifyResponse]
 	events     *connect.Client[v1.EventsRequest, v1.Event]
+	ears       *connect.Client[v1.EarsRequest, v1.EarsResponse]
 }
 
 // Register calls notchd.v1.Notchd.Register.
@@ -151,6 +161,11 @@ func (c *notchdClient) Events(ctx context.Context, req *connect.Request[v1.Event
 	return c.events.CallServerStream(ctx, req)
 }
 
+// Ears calls notchd.v1.Notchd.Ears.
+func (c *notchdClient) Ears(ctx context.Context, req *connect.Request[v1.EarsRequest]) (*connect.Response[v1.EarsResponse], error) {
+	return c.ears.CallUnary(ctx, req)
+}
+
 // NotchdHandler is an implementation of the notchd.v1.Notchd service.
 type NotchdHandler interface {
 	Register(context.Context, *connect.Request[v1.RegisterRequest]) (*connect.Response[v1.RegisterResponse], error)
@@ -159,6 +174,7 @@ type NotchdHandler interface {
 	ShowMenu(context.Context, *connect.Request[v1.ShowMenuRequest]) (*connect.Response[v1.ShowMenuResponse], error)
 	Notify(context.Context, *connect.Request[v1.NotifyRequest]) (*connect.Response[v1.NotifyResponse], error)
 	Events(context.Context, *connect.Request[v1.EventsRequest], *connect.ServerStream[v1.Event]) error
+	Ears(context.Context, *connect.Request[v1.EarsRequest]) (*connect.Response[v1.EarsResponse], error)
 }
 
 // NewNotchdHandler builds an HTTP handler from the service implementation. It returns the path on
@@ -204,6 +220,12 @@ func NewNotchdHandler(svc NotchdHandler, opts ...connect.HandlerOption) (string,
 		connect.WithSchema(notchdMethods.ByName("Events")),
 		connect.WithHandlerOptions(opts...),
 	)
+	notchdEarsHandler := connect.NewUnaryHandler(
+		NotchdEarsProcedure,
+		svc.Ears,
+		connect.WithSchema(notchdMethods.ByName("Ears")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/notchd.v1.Notchd/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case NotchdRegisterProcedure:
@@ -218,6 +240,8 @@ func NewNotchdHandler(svc NotchdHandler, opts ...connect.HandlerOption) (string,
 			notchdNotifyHandler.ServeHTTP(w, r)
 		case NotchdEventsProcedure:
 			notchdEventsHandler.ServeHTTP(w, r)
+		case NotchdEarsProcedure:
+			notchdEarsHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -249,4 +273,8 @@ func (UnimplementedNotchdHandler) Notify(context.Context, *connect.Request[v1.No
 
 func (UnimplementedNotchdHandler) Events(context.Context, *connect.Request[v1.EventsRequest], *connect.ServerStream[v1.Event]) error {
 	return connect.NewError(connect.CodeUnimplemented, errors.New("notchd.v1.Notchd.Events is not implemented"))
+}
+
+func (UnimplementedNotchdHandler) Ears(context.Context, *connect.Request[v1.EarsRequest]) (*connect.Response[v1.EarsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("notchd.v1.Notchd.Ears is not implemented"))
 }

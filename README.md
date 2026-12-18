@@ -41,8 +41,9 @@ curl --unix-socket "$HOME/Library/Application Support/notchd/notchd.sock" \
 ```
 
 The wire contract is [`proto/notchd/v1/notchd.proto`](proto/notchd/v1/notchd.proto):
-`Register`, `Unregister`, `SetEar`, `ShowMenu`, `Notify`, and the server stream
-`Events` (its first event is always `attached`).
+`Register`, `Unregister`, `SetEar`, `ShowMenu`, `Notify`, `Ears` (fold or
+unfold the ears), and the server stream `Events` (its first event is always
+`attached`).
 
 ## Install it: the disk image
 
@@ -78,9 +79,40 @@ open ~/Applications/notchd.app
 ~/Applications/notchd.app/Contents/MacOS/notchd login   # start at login (SMAppService)
 ```
 
-`notchd start [--socket P] [--priorities file.json] [--trace]` runs it in the
-foreground. `--priorities` is a `{"app name": priority}` file for ear
-arbitration. `notchd ctl ear|menu|notify|ping` drives a running daemon by hand.
+`notchd start [--socket P] [--priorities file.json] [--config file.json] [--trace]`
+runs it in the foreground. `--priorities` is a `{"app name": priority}` file for
+ear arbitration. `notchd ctl ear|menu|notify|ping` drives a running daemon by hand.
+
+## Fold the ears
+
+The ears sit on either side of the notch and hide what is under them, the
+menu-bar icons of the right-hand side included. They stay symmetric and visible
+by default; when you need to see below them, fold them:
+
+- **Hot key**: press `⌃⌥⌘N` (control, option, command, N) anywhere to fold, and
+  again to unfold. It is registered system-wide through
+  [`go-macos/hotkey`](https://github.com/go-macos/hotkey) (no Accessibility
+  permission). If another application already holds it, the daemon says so on
+  stderr and runs without it, or with the substitute the library chose.
+- **Command line**: `notchd ears fold|unfold|toggle|status [--socket P]` prints
+  `folded` or `unfolded`.
+- **Go and gRPC**: `client.Ears(ctx, client.EarsFold|EarsUnfold|EarsToggle|EarsState)`,
+  the `Ears` method of the proto (session-less, like `ctl ping`).
+
+A folded notch shows nothing in its ears: what apps show there is kept and
+reappears on unfold. The state survives a restart, in
+`~/Library/Application Support/notchd/state.json`.
+
+The combination is set in `~/Library/Application Support/notchd/config.json`
+(or `--config`):
+
+```json
+{"ears_hotkey": "ctrl+alt+cmd+N"}
+```
+
+Any combination `hotkey.ParseCombo` reads works (`"⌥⌘E"`, `"ctrl+shift+F5"`);
+`"off"` registers no hot key. Unknown keys and unreadable combinations stop the
+daemon at start, naming the file.
 
 ## Arbitration
 

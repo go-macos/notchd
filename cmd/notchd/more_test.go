@@ -154,7 +154,23 @@ func TestStartRefusesBeforeTheDisplayLoop(t *testing.T) {
 		t.Fatalf("no home directory, no --socket: %v", err)
 	}
 
+	// A socket named, but no home to keep the config and state in.
+	if _, err := run(t, "start", "--socket", filepath.Join(shortDir(t), "s.sock")); err == nil || errors.Is(err, reached) {
+		t.Fatalf("no home directory, --socket given: %v", err)
+	}
+
+	// The state directory is found but the default socket is not: the
+	// environment still names no home for the socket's own lookup.
+	oldDir := userConfigDir
+	userConfigDir = func() (string, error) { return t.TempDir(), nil }
+	_, err = run(t, "start")
+	userConfigDir = oldDir
+	if err == nil || errors.Is(err, reached) {
+		t.Fatalf("no default socket: %v", err)
+	}
+
 	// With everything in order the loop is reached and its verdict returned.
+	t.Setenv("HOME", t.TempDir())
 	if _, err := run(t, "start", "--socket", filepath.Join(shortDir(t), "s.sock")); !errors.Is(err, reached) {
 		t.Fatalf("start did not reach the loop: %v", err)
 	}
@@ -168,6 +184,8 @@ func TestStartRunsTheDaemon(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			dir := shortDir(t)
+			t.Setenv("HOME", dir)
+			t.Setenv("XDG_CONFIG_HOME", "")
 			sock := filepath.Join(dir, "s", "n.sock")
 			prios := filepath.Join(dir, "p.json")
 			if err := os.WriteFile(prios, []byte(`{"notchd-ctl": 7}`), 0o600); err != nil {

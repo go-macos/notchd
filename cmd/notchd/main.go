@@ -3,6 +3,7 @@
 //
 //	notchd start             run the daemon (inside notchd.app)
 //	notchd ctl ear|menu|notify|ping
+//	notchd ears fold|unfold|toggle|status
 //	notchd bundle            assemble notchd.app
 //	notchd login             start notchd.app at login
 package main
@@ -44,10 +45,10 @@ func RootCmd() *cobra.Command {
 			} else if st, err := svc.Status(); err == nil {
 				fmt.Fprintln(cmd.ErrOrStderr(), "notchd: login item:", st)
 			}
-			return runDaemon(cmd, "", "", false)
+			return runDaemon(cmd, "", "", "", false)
 		},
 	}
-	root.AddCommand(startCmd(), ctlCmd(), bundleCmd(), loginCmd())
+	root.AddCommand(startCmd(), ctlCmd(), earsCmd(), bundleCmd(), loginCmd())
 	return root
 }
 

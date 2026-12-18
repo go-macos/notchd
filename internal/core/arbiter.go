@@ -44,6 +44,9 @@ type Display interface {
 	SetEars(left, right *EarSpec) error
 	Show(p Panel) error
 	Hide() error
+	// FoldEars hides both ears, so the collapsed panel is exactly the notch,
+	// or shows them again. An expanded panel is not affected.
+	FoldEars(folded bool) error
 }
 
 // EventKind says which field of an Event is meaningful.
@@ -105,6 +108,10 @@ type Config struct {
 	RateBurst       float64 // 20
 	Clock           Clock
 	Log             func(format string, args ...any)
+	// EarsFolded is the state the ears start in (the one saved by the last
+	// run); OnFold is told each change, to save it.
+	EarsFolded bool
+	OnFold     func(folded bool)
 }
 
 func (c *Config) defaults() {
@@ -134,6 +141,9 @@ func (c *Config) defaults() {
 	}
 	if c.Log == nil {
 		c.Log = func(string, ...any) {}
+	}
+	if c.OnFold == nil {
+		c.OnFold = func(bool) {}
 	}
 }
 
@@ -182,12 +192,53 @@ type Arbiter struct {
 	owner    [3]*session
 	seq      uint64
 	shownEar [3]*EarSpec
+	folded   bool
 }
 
-// New returns an Arbiter that draws on d.
+// New returns an Arbiter that draws on d. A configured EarsFolded is applied
+// at once.
 func New(d Display, cfg Config) *Arbiter {
 	cfg.defaults()
-	return &Arbiter{cfg: cfg, disp: d, sessions: map[string]*session{}, perUID: map[int]int{}}
+	a := &Arbiter{cfg: cfg, disp: d, sessions: map[string]*session{}, perUID: map[int]int{}, folded: cfg.EarsFolded}
+	if a.folded {
+		if err := d.FoldEars(true); err != nil {
+			cfg.Log("display: fold ears: %v", err)
+		}
+	}
+	return a
+}
+
+// EarsFolded reports whether the ears are folded.
+func (a *Arbiter) EarsFolded() bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.folded
+}
+
+// SetEarsFolded folds or unfolds the ears and reports the state it left them
+// in. The request is kept even when the display could not apply it now (the
+// screen is gone), as the panel itself keeps it until the screen returns, and
+// the error is returned for the caller to show.
+func (a *Arbiter) SetEarsFolded(folded bool) (bool, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.foldLocked(folded)
+}
+
+// ToggleEars flips the state and reports the new one.
+func (a *Arbiter) ToggleEars() (bool, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.foldLocked(!a.folded)
+}
+
+func (a *Arbiter) foldLocked(folded bool) (bool, error) {
+	if folded == a.folded {
+		return folded, nil
+	}
+	a.folded = folded
+	a.cfg.OnFold(folded)
+	return folded, a.disp.FoldEars(folded)
 }
 
 // Sessions reports how many sessions are open.
