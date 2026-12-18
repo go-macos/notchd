@@ -121,6 +121,11 @@ shortcut "ears" {
 fallback = ["ctrl", "shift", "ctrl+shift"]
 ```
 
+Upgrading from v0.3.0: its `notchd/config.json` is no longer read. While it
+exists and the HCL file does not, the daemon refuses to start and says so.
+On a default Apple keyboard F8 needs `fn` unless the function keys are
+standard.
+
 Key names are the legend printed on your keyboard, never the ANSI position.
 The default shares the desk's `⌃⌥⌘` prefix but is not a letter, so it never
 collides with the desk's own shortcuts. Mistakes (unknown action, duplicate,

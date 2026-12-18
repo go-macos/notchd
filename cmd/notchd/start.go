@@ -75,6 +75,9 @@ func runDaemon(cmd *cobra.Command, socket, prios, conf string, trace bool) error
 		if conf, err = configPath(); err != nil {
 			return err
 		}
+		if err := refuseLegacyConfig(dir, conf); err != nil {
+			return err
+		}
 	}
 	fc, err := loadConfig(conf)
 	if err != nil {

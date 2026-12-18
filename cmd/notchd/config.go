@@ -124,6 +124,20 @@ func readBounded(path string) ([]byte, error) {
 	return b, nil
 }
 
+// refuseLegacyConfig stops the daemon when a v0.3.0 JSON config sits in dir
+// and the HCL one does not exist: its ears_hotkey (or "off") would otherwise
+// be dropped silently and the default combination claimed instead.
+func refuseLegacyConfig(dir, conf string) error {
+	old := filepath.Join(dir, "config.json")
+	if _, err := os.Stat(old); err != nil {
+		return nil
+	}
+	if _, err := os.Stat(conf); err == nil {
+		return nil
+	}
+	return fmt.Errorf("%s is the v0.3.0 JSON config and is no longer read: move its ears_hotkey into %s as shortcut \"ears\" { keys = \"...\" } (or \"off\"), then delete it", old, conf)
+}
+
 // loadConfig reads the config file; an absent one is the defaults. Everything
 // wrong with it is reported at once, each with file:line:column, so that the
 // daemon stops at start with the file's name instead of running without the

@@ -45,11 +45,33 @@ func TestDefaultConfig(t *testing.T) {
 	if k := want.Key.String(); len(k) == 1 {
 		t.Fatalf("the default key %q is a character: a menu key could swallow it", k)
 	}
-	// Not one of the combinations desk's DefaultShortcuts claims.
+	// Not a system shortcut (F8 is also absent from desk's DefaultShortcuts,
+	// checked by hand against go-xrkit/desk).
 	if sys, err := hotkey.LoadSystemShortcuts(); err == nil {
 		if why, taken := sys.Reserved(want); taken {
 			t.Fatalf("%s is a system shortcut: %s", want.Glyphs(), why)
 		}
+	}
+}
+
+func TestRefuseLegacyConfig(t *testing.T) {
+	dir := t.TempDir()
+	conf := filepath.Join(dir, "new.hcl")
+	if err := refuseLegacyConfig(dir, conf); err != nil {
+		t.Fatalf("no legacy file: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "config.json"), []byte(`{"ears_hotkey":"off"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	err := refuseLegacyConfig(dir, conf)
+	if err == nil || !strings.Contains(err.Error(), "config.json") || !strings.Contains(err.Error(), conf) {
+		t.Fatalf("legacy file alone: %v", err)
+	}
+	if err := os.WriteFile(conf, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := refuseLegacyConfig(dir, conf); err != nil {
+		t.Fatalf("both files: %v", err)
 	}
 }
 
@@ -94,6 +116,26 @@ func TestRunDaemonNeedsTheConfigPath(t *testing.T) {
 		if err == nil || errors.Is(err, errReached) || calls != failAt {
 			t.Fatalf("fail at %d: err = %v after %d lookups", failAt, err, calls)
 		}
+	}
+}
+
+func TestRunDaemonRefusesTheLegacyConfig(t *testing.T) {
+	t.Setenv(envConfig, "")
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "notchd"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "notchd", "config.json"), []byte(`{}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	old, oldStart := userConfigDir, runStart
+	defer func() { userConfigDir, runStart = old, oldStart }()
+	userConfigDir = func() (string, error) { return root, nil }
+	reached := false
+	runStart = func(func(core.Display) error) error { reached = true; return nil }
+	err := runDaemon(RootCmd(), "", "", "", false)
+	if err == nil || reached || !strings.Contains(err.Error(), "config.json") {
+		t.Fatalf("err = %v, display reached = %v", err, reached)
 	}
 }
 
