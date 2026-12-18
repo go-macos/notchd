@@ -146,7 +146,8 @@ func build(exe, version, out string) (string, error) {
 		},
 		func() (err error) { sum, err = writeSum(outAbs); return },
 		// The same app as a .pkg for the Installer: unsigned, no scripts,
-		// installs for the current user into ~/Applications.
+		// installs into /Applications by default (admin password); the
+		// Installer's "Install for me only" choice gives ~/Applications.
 		func() error {
 			return apppkg.Build(apppkg.Spec{
 				Output:     pkgPath(outAbs),

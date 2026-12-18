@@ -121,7 +121,9 @@ A folded notch shows nothing in its ears: what apps show there is kept and
 reappears on unfold. The state survives a restart, in
 `~/Library/Application Support/notchd/state.json`.
 
-The shortcut follows the conventions of go-xrkit/desk. It is set in HCL, in
+The shortcut follows the conventions of go-xrkit/desk, read by the shared
+[`go-macos/hotkey/shortcuts`](https://github.com/go-macos/hotkey) package
+(hotkey v0.12.0). It is set in HCL, in
 `~/Library/Application Support/go-macos/notchd.hcl` (override with `--config`
 or the `NOTCHD_CONFIG` environment variable):
 

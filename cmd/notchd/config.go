@@ -2,19 +2,12 @@ package main
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
-	"io"
-	"io/fs"
 	"os"
 	"path/filepath"
-	"sort"
-	"strings"
 
 	"github.com/go-macos/hotkey"
-	"github.com/hashicorp/hcl/v2"
-	"github.com/hashicorp/hcl/v2/gohcl"
-	"github.com/hashicorp/hcl/v2/hclsyntax"
+	"github.com/go-macos/hotkey/shortcuts"
 )
 
 // DefaultEarsKeys is the combination that folds and unfolds the ears when the
@@ -32,15 +25,12 @@ import (
 // follows a look is never a guess.
 const DefaultEarsKeys = "ctrl+alt+cmd+F8"
 
-// keysOff, as the keys of a shortcut, claims no hot key at all.
-const keysOff = "off"
-
 // envConfig names the environment variable that overrides the config path, as
 // XRDESK_CONFIG does for desk. Tests set it.
 const envConfig = "NOTCHD_CONFIG"
 
 // maxConfigBytes bounds the config and state files before they are parsed.
-const maxConfigBytes = 64 << 10
+const maxConfigBytes = shortcuts.MaxConfigBytes
 
 // actionEars is the one shortcut there is: fold and unfold the ears.
 const actionEars = "ears"
@@ -48,19 +38,14 @@ const actionEars = "ears"
 // userConfigDir is replaceable so tests keep to a temporary directory.
 var userConfigDir = os.UserConfigDir
 
-// defaultLadder is desk's DefaultLadder: Control, then Shift, then both. It is
-// what is tried, in that order, when the combination is held by another
-// application. A rung that adds nothing the combination has is skipped.
-func defaultLadder() []hotkey.Modifier {
-	return []hotkey.Modifier{hotkey.Control, hotkey.Shift, hotkey.Control | hotkey.Shift}
-}
-
 // fileConfig is notchd's config, in HCL, as desk's is:
 //
 //	shortcut "ears" {
 //	  keys = "ctrl+alt+cmd+F8"   # the legend on the key, "off" for none
 //	}
 //	fallback = ["ctrl", "shift", "ctrl+shift"]   # [] refuses and reports
+//
+// The file is read by go-macos/hotkey/shortcuts, which desk shares.
 type fileConfig struct {
 	// Ears is the combination asked for; unset when EarsOff.
 	Ears    hotkey.Combo
@@ -70,11 +55,25 @@ type fileConfig struct {
 	Ladder []hotkey.Modifier
 }
 
+// defaultEars is DefaultEarsKeys, parsed. The default is a constant that the
+// tests parse.
+func defaultEars() hotkey.Combo {
+	c, _ := hotkey.ParseCombo(DefaultEarsKeys)
+	return c
+}
+
 // defaultConfig is the config of an absent file.
 func defaultConfig() fileConfig {
-	// The default is a constant that the tests parse.
-	c, _ := hotkey.ParseCombo(DefaultEarsKeys)
-	return fileConfig{Ears: c, Ladder: defaultLadder()}
+	return fileConfig{Ears: defaultEars(), Ladder: shortcuts.DefaultLadder()}
+}
+
+// configSpec is what the file may say: one action, which may be "off".
+func configSpec() shortcuts.Spec {
+	return shortcuts.Spec{
+		Actions:  []string{actionEars},
+		AllowOff: true,
+		Wanted:   []hotkey.Combo{defaultEars()},
+	}
 }
 
 // configPath is $NOTCHD_CONFIG, else <user config dir>/go-macos/notchd.hcl.
@@ -103,36 +102,24 @@ func stateDir() (string, error) {
 	return filepath.Join(dir, "notchd"), nil
 }
 
-// readBounded reads a file of at most maxConfigBytes. A missing file is
-// (nil, nil).
-func readBounded(path string) ([]byte, error) {
-	f, err := os.Open(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	b, err := io.ReadAll(io.LimitReader(f, maxConfigBytes+1))
-	if err != nil {
-		return nil, err
-	}
-	if len(b) > maxConfigBytes {
-		return nil, fmt.Errorf("%s is larger than %d bytes", path, maxConfigBytes)
-	}
-	return b, nil
-}
-
 // refuseLegacyConfig stops the daemon when a v0.3.0 JSON config sits in dir
 // and the HCL one does not exist: its ears_hotkey (or "off") would otherwise
-// be dropped silently and the default combination claimed instead.
+// be dropped silently and the default combination claimed instead. A file that
+// cannot be examined (a permission error) also stops it: it is not "absent".
 func refuseLegacyConfig(dir, conf string) error {
 	old := filepath.Join(dir, "config.json")
-	if _, err := os.Stat(old); err != nil {
+	oldThere, err := shortcuts.Exists(old)
+	if err != nil {
+		return err
+	}
+	if !oldThere {
 		return nil
 	}
-	if _, err := os.Stat(conf); err == nil {
+	confThere, err := shortcuts.Exists(conf)
+	if err != nil {
+		return err
+	}
+	if confThere {
 		return nil
 	}
 	return fmt.Errorf("%s is the v0.3.0 JSON config and is no longer read: move its ears_hotkey into %s as shortcut \"ears\" { keys = \"...\" } (or \"off\"), then delete it", old, conf)
@@ -143,7 +130,7 @@ func refuseLegacyConfig(dir, conf string) error {
 // daemon stops at start with the file's name instead of running without the
 // hot key that was asked for.
 func loadConfig(path string) (fileConfig, error) {
-	b, err := readBounded(path)
+	b, err := shortcuts.ReadBounded(path, maxConfigBytes)
 	if err != nil {
 		return defaultConfig(), err
 	}
@@ -152,131 +139,23 @@ func loadConfig(path string) (fileConfig, error) {
 	return parseConfig(path, b)
 }
 
-// problem is one finding, with where it is.
-type problem struct {
-	line, col int
-	msg       string
-}
-
-// problems is the error of a config with findings: one line each.
-type problems struct {
-	path string
-	list []problem
-}
-
-func (p *problems) add(r hcl.Range, format string, a ...any) {
-	p.list = append(p.list, problem{r.Start.Line, r.Start.Column, fmt.Sprintf(format, a...)})
-}
-
-func (p *problems) Error() string {
-	sort.SliceStable(p.list, func(i, j int) bool {
-		if p.list[i].line != p.list[j].line {
-			return p.list[i].line < p.list[j].line
-		}
-		return p.list[i].col < p.list[j].col
-	})
-	var sb strings.Builder
-	for i, q := range p.list {
-		if i > 0 {
-			sb.WriteByte('\n')
-		}
-		fmt.Fprintf(&sb, "%s:%d:%d: %s", p.path, q.line, q.col, q.msg)
-	}
-	return sb.String()
-}
-
-// parseConfig reads the HCL of path. It uses hclsyntax directly, since the
-// ranges of each block, label and value are what the findings are pinned to.
+// parseConfig reads the HCL of path.
 func parseConfig(path string, src []byte) (fileConfig, error) {
 	c := defaultConfig()
-	ps := &problems{path: path}
-	file, diags := hclsyntax.ParseConfig(src, path, hcl.InitialPos)
-	if diags.HasErrors() {
-		for _, d := range diags {
-			if d.Severity != hcl.DiagError {
-				continue
-			}
-			r := hcl.Range{Start: hcl.InitialPos}
-			if d.Subject != nil {
-				r = *d.Subject
-			}
-			ps.add(r, "%s: %s", d.Summary, d.Detail)
-		}
-		// A body that did not parse says nothing reliable.
-		return c, ps
+	sc, err := shortcuts.Parse(path, src, configSpec())
+	if err != nil {
+		return c, err
 	}
-	body := file.Body.(*hclsyntax.Body)
-	for name, a := range body.Attributes {
-		if name != "fallback" {
-			ps.add(a.NameRange, "unknown setting %q (known: fallback)", name)
+	c.Ladder = sc.Rungs()
+	for _, e := range sc.Shortcuts {
+		if e.Action != actionEars {
 			continue
 		}
-		var rungs []string
-		if d := gohcl.DecodeExpression(a.Expr, nil, &rungs); d.HasErrors() {
-			ps.add(a.Expr.Range(), `fallback must be a list of modifiers, e.g. ["ctrl", "shift", "ctrl+shift"]`)
-			continue
-		}
-		c.Ladder = make([]hotkey.Modifier, 0, len(rungs))
-		for _, r := range rungs {
-			m, err := hotkey.ParseModifier(r)
-			if err != nil {
-				ps.add(a.Expr.Range(), "fallback: %v", err)
-				break
-			}
-			c.Ladder = append(c.Ladder, m)
-		}
-	}
-	seen := map[string]hcl.Range{}
-	for _, b := range body.Blocks {
-		if b.Type != "shortcut" {
-			ps.add(b.TypeRange, "unknown block %q (known: shortcut)", b.Type)
-			continue
-		}
-		if len(b.Labels) != 1 {
-			ps.add(b.DefRange(), `a shortcut takes one label, its action: shortcut "ears" { ... }`)
-			continue
-		}
-		action := b.Labels[0]
-		if action != actionEars {
-			ps.add(b.LabelRanges[0], "unknown action %q (known: %s)", action, actionEars)
-			continue
-		}
-		if prev, dup := seen[action]; dup {
-			ps.add(b.LabelRanges[0], "shortcut %q is already set at line %d", action, prev.Start.Line)
-			continue
-		}
-		seen[action] = b.LabelRanges[0]
-		for _, nb := range b.Body.Blocks {
-			ps.add(nb.TypeRange, "a shortcut holds no block, only keys")
-		}
-		for name, a := range b.Body.Attributes {
-			if name != "keys" {
-				ps.add(a.NameRange, "unknown setting %q (known: keys)", name)
-			}
-		}
-		a, ok := b.Body.Attributes["keys"]
-		if !ok {
-			ps.add(b.DefRange(), "shortcut %q has no keys", action)
-			continue
-		}
-		var keys string
-		if d := gohcl.DecodeExpression(a.Expr, nil, &keys); d.HasErrors() {
-			ps.add(a.Expr.Range(), `keys must be a string, e.g. "ctrl+alt+cmd+F8"`)
-			continue
-		}
-		if keys == keysOff {
+		if e.Off {
 			c.EarsOff = true
 			continue
 		}
-		combo, err := hotkey.ParseCombo(keys)
-		if err != nil {
-			ps.add(a.Expr.Range(), "keys: %v (keys: %s)", err, hotkey.KeyNames())
-			continue
-		}
-		c.Ears = combo
-	}
-	if len(ps.list) > 0 {
-		return c, ps
+		c.Ears = e.Keys
 	}
 	return c, nil
 }
@@ -284,7 +163,7 @@ func parseConfig(path string, src []byte) (fileConfig, error) {
 // loadState reads the saved state; an absent or unreadable file is the default
 // (ears showing), since a state that cannot be read must not stop the daemon.
 func loadState(path string) fileState {
-	b, err := readBounded(path)
+	b, err := shortcuts.ReadBounded(path, maxConfigBytes)
 	var s fileState
 	if err != nil || json.Unmarshal(b, &s) != nil {
 		return fileState{}
