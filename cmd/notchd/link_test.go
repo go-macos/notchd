@@ -208,8 +208,10 @@ func TestEnsureLinkFailures(t *testing.T) {
 		old := userHome
 		t.Cleanup(func() { userHome = old })
 		userHome = func() (string, error) { return "", errors.New("no home") }
-		if _, err := ensureLink("/x/Notchd.app"); err == nil {
-			t.Fatal("an unknown home was not reported")
+		// The home's own error, not the relative-path refusal that an empty
+		// home would also meet.
+		if _, err := ensureLink("/x/Notchd.app"); err == nil || err.Error() != "no home" {
+			t.Fatalf("an unknown home was not reported as such: %v", err)
 		}
 	})
 	t.Run("relative home", func(t *testing.T) {
