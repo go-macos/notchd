@@ -61,8 +61,12 @@ called Notchd.app in the Finder, its executable is lower-case:
 Each launch also makes `~/.local/bin/notchd` a symbolic link to the executable
 of the running bundle (created if missing, repointed if it still points at an
 older Notchd.app), so `notchd ctl ping` works from a shell once `~/.local/bin`
-is on your `PATH`. A regular file, or a link to anything that is not a Notchd
+is on your `PATH`. A copy you renamed (`Notchd copy.app`) is recognised by its
+bundle identifier. A regular file, or a link to anything that is not a Notchd
 executable, is never overwritten: the launch logs it on stderr and carries on.
+A launch from the mounted disk image, from any other volume under `/Volumes`, or
+from a copy Gatekeeper translocated leaves the link as it is, because a link to
+such a place would break when it goes away.
 
 Prefer the Installer? Each release also carries `Notchd-<tag>-arm64.pkg` and
 `Notchd-<tag>-amd64.pkg` (with `.sha256`), built by
