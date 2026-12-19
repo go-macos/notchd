@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"connectrpc.com/connect"
+	"connectrpc.com/connect/v2"
 
 	"github.com/go-macos/notchd/client"
 	"github.com/go-macos/notchd/gen/notchd/v1"
