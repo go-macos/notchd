@@ -3,7 +3,7 @@ module github.com/go-macos/notchd
 go 1.27.5
 
 require (
-	connectrpc.com/connect v1.21.1
+	connectrpc.com/connect/v2 v2.2.0
 	github.com/go-hamadryad/hamadryad v0.18.0
 	github.com/go-macos/appbundle v0.7.0
 	github.com/go-macos/appdmg v0.4.0
