@@ -137,6 +137,14 @@ shortcut "ears" {
 fallback = ["ctrl", "shift", "ctrl+shift"]
 ```
 
+Since v0.5.0 `fallback` is strict: it must be a list of modifier names
+(`ctrl`, `shift`, `alt`, `cmd`, joined with `+`), and anything else stops the
+daemon at start with a diagnostic at the offending entry. In particular
+`fallback = null`, and a rung that adds nothing because every shortcut already
+carries it (`fallback = ["cmd"]` with the default `⌃⌥⌘F8`), were silently read
+as "no fallback" up to v0.4 and are now errors. To claim with no fallback,
+write `fallback = []`.
+
 Upgrading from v0.3.0: its `notchd/config.json` is no longer read. While it
 exists and the HCL file does not, the daemon refuses to start and says so.
 On a default Apple keyboard F8 needs `fn` unless the function keys are
