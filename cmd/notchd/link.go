@@ -194,13 +194,13 @@ func readIdentifier(r io.Reader) (string, error) {
 		}
 		if el.Name.Local != "key" {
 			if err := d.Skip(); err != nil {
-				return "", err
+				return "", fmt.Errorf("in a value: %w", err)
 			}
 			continue
 		}
 		var key string
 		if err := d.DecodeElement(&key, el); err != nil {
-			return "", err
+			return "", fmt.Errorf("in a key: %w", err)
 		}
 		if key != "CFBundleIdentifier" {
 			continue

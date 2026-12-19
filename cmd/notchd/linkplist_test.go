@@ -55,32 +55,49 @@ func TestBundleIdentifierReadsTheTopLevelString(t *testing.T) {
 		"with a comment and spaces": {"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist>\n<plist>\n <!-- c -->\n <dict>\n  " + ours + "\n </dict>\n</plist>", Identifier},
 		"escaped":                   {"<plist><dict><key>CFBundleIdentifier</key><string>a&amp;b</string></dict></plist>", "a&b"},
 		"another top-level one":     {"<plist><dict><key>n</key><dict>" + ours + "</dict><key>CFBundleIdentifier</key><string>other</string></dict></plist>", "other"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := bundleIdentifier(bundleWithInfo(t, "X.app", []byte(c.info)))
+			if got != c.want || err != nil {
+				t.Fatalf("identifier = %q, %v; want %q", got, err, c.want)
+			}
+		})
+	}
+}
 
-		"only nested":              {"<plist><dict><key>n</key><dict>" + ours + "</dict></dict></plist>", ""},
-		"only as a value":          {"<plist><dict><key>n</key><string>CFBundleIdentifier</string><string>" + Identifier + "</string></dict></plist>", ""},
-		"not a string":             {"<plist><dict><key>CFBundleIdentifier</key><array><string>" + Identifier + "</string></array></dict></plist>", ""},
-		"no value":                 {"<plist><dict><key>CFBundleIdentifier</key></dict></plist>", ""},
-		"cut inside the value":     {"<plist><dict><key>CFBundleIdentifier</key><string>" + Identifier, ""},
-		"cut inside another value": {"<plist><dict><key>a</key><array>", ""},
-		"cut inside a key":         {"<plist><dict><key>CFBundleId", ""},
-		"cut after a key":          {"<plist><dict><key>CFBundleIdentifier</key>", ""},
-		"array at the top":         {"<plist><array>" + ours + "</array></plist>", ""},
-		"not a plist element":      {"<html><dict>" + ours + "</dict></html>", ""},
-		"empty plist":              {"<plist></plist>", ""},
-		"empty dict":               {"<plist><dict></dict></plist>", ""},
-		"empty file":               {"", ""},
-		"text":                     {"hello", ""},
-		"binary, huge UTF-16":      {string(bplistHugeUTF16), ""},
-		"binary, huge key":         {string(bplistHugeKey), ""},
+// A refusal says which it is: a well-formed file without the identifier, or a
+// file that does not parse, and where the reading stopped.
+func TestBundleIdentifierSaysWhyThereIsNone(t *testing.T) {
+	const ours = "<key>CFBundleIdentifier</key><string>" + Identifier + "</string>"
+	none := errNoIdentifier.Error()
+	for name, c := range map[string]struct{ info, want string }{
+		"only nested":         {"<plist><dict><key>n</key><dict>" + ours + "</dict></dict></plist>", none},
+		"only as a value":     {"<plist><dict><key>n</key><string>CFBundleIdentifier</string><string>" + Identifier + "</string></dict></plist>", none},
+		"not a string":        {"<plist><dict><key>CFBundleIdentifier</key><array><string>" + Identifier + "</string></array></dict></plist>", none},
+		"no value":            {"<plist><dict><key>CFBundleIdentifier</key></dict></plist>", none},
+		"array at the top":    {"<plist><array>" + ours + "</array></plist>", none},
+		"not a plist element": {"<html><dict>" + ours + "</dict></html>", none},
+		"empty plist":         {"<plist></plist>", none},
+		"empty dict":          {"<plist><dict></dict></plist>", none},
+
+		"empty file":               {"", "Info.plist: EOF"},
+		"text":                     {"hello", "Info.plist: EOF"},
+		"cut inside the dict":      {"<plist><dict>", "Info.plist: XML syntax error"},
+		"cut inside a key":         {"<plist><dict><key>CFBundleId", "Info.plist: in a key: XML syntax error"},
+		"cut after a key":          {"<plist><dict><key>CFBundleIdentifier</key>", "Info.plist: XML syntax error"},
+		"cut inside the value":     {"<plist><dict><key>CFBundleIdentifier</key><string>" + Identifier, "Info.plist: XML syntax error"},
+		"cut inside another value": {"<plist><dict><key>a</key><array>", "Info.plist: in a value: XML syntax error"},
+		"binary, huge UTF-16":      {string(bplistHugeUTF16), "Info.plist: XML syntax error"},
+		"binary, huge key":         {string(bplistHugeKey), "Info.plist: XML syntax error"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			bundle := bundleWithInfo(t, "X.app", []byte(c.info))
 			got, err := bundleIdentifier(bundle)
-			if got != c.want || (err == nil) != (c.want != "") {
-				t.Fatalf("identifier = %q, %v; want %q", got, err, c.want)
+			if got != "" || err == nil {
+				t.Fatalf("identifier = %q, %v; want a refusal", got, err)
 			}
-			if err != nil && !strings.Contains(err.Error(), bundle) {
-				t.Errorf("err = %v; want the file named", err)
+			if !strings.Contains(err.Error(), c.want) || !strings.Contains(err.Error(), bundle) {
+				t.Errorf("err = %v; want %q and the file named", err, c.want)
 			}
 		})
 	}
