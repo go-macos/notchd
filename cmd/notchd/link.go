@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/xml"
 	"errors"
 	"fmt"
 	"io"
@@ -9,8 +10,6 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
-
-	"howett.net/plist"
 )
 
 // userHome is a seam over the one call that can fail for reasons of the
@@ -109,9 +108,10 @@ func ensureLink(bundlePath string) (linkResult, error) {
 // isNotchdExecutable reports whether path names the executable of a Notchd
 // bundle, in either capitalisation (v0.2.0 shipped it as "Notchd").
 //
-// A folder named exactly Notchd.app is enough, because the link may dangle: the
-// install it points at can be gone. A bundle under any other name ("Notchd
-// copy.app") counts only if it is there and its Info.plist has our identifier.
+// The identifier in the bundle's Info.plist decides, whatever the folder is
+// called ("Notchd copy.app"). When there is no Info.plist any more, because the
+// install the link points at is gone, the name Notchd.app is enough. A bundle
+// that is there but cannot be identified is not ours.
 func isNotchdExecutable(path string) bool {
 	macos, exe := filepath.Split(filepath.Clean(path))
 	contents, m := filepath.Split(filepath.Clean(macos))
@@ -120,10 +120,10 @@ func isNotchdExecutable(path string) bool {
 		return false
 	}
 	bundle = filepath.Clean(bundle)
-	if strings.EqualFold(filepath.Base(bundle), "Notchd.app") {
-		return true
-	}
 	id, err := bundleIdentifier(bundle)
+	if errors.Is(err, fs.ErrNotExist) {
+		return strings.EqualFold(filepath.Base(bundle), "Notchd.app")
+	}
 	return err == nil && id == Identifier
 }
 
@@ -153,14 +153,86 @@ func bundleIdentifier(path string) (string, error) {
 	if fi.Size() > maxInfoPlist {
 		return "", fmt.Errorf("%s is larger than %d bytes", name, maxInfoPlist)
 	}
-	var info struct {
-		Identifier string `plist:"CFBundleIdentifier"`
-	}
 	// The section keeps the read within the size just checked.
-	if err := plist.NewDecoder(io.NewSectionReader(f, 0, fi.Size())).Decode(&info); err != nil {
+	id, err := readIdentifier(io.NewSectionReader(f, 0, fi.Size()))
+	if err != nil {
 		return "", fmt.Errorf("%s: %w", name, err)
 	}
-	return info.Identifier, nil
+	return id, nil
+}
+
+// errNoIdentifier is what readIdentifier answers for well-formed XML that is not
+// a property list with a CFBundleIdentifier string.
+var errNoIdentifier = errors.New("no CFBundleIdentifier string in an XML property list")
+
+// readIdentifier is the string under the CFBundleIdentifier key of the top-level
+// dictionary of an XML property list.
+//
+// It reads tokens rather than decoding the whole list, and knows nothing of the
+// binary format: every Notchd.app ever shipped has an XML Info.plist (appbundle
+// writes it), so a binary one is not ours. howett.net/plist v1.0.1 is not used
+// here because a binary list of 57 bytes with a false length faults the process,
+// which recover cannot catch.
+func readIdentifier(r io.Reader) (string, error) {
+	d := xml.NewDecoder(r)
+	for _, want := range []string{"plist", "dict"} {
+		el, err := nextElement(d)
+		if err != nil {
+			return "", err
+		}
+		if el == nil || el.Name.Local != want {
+			return "", errNoIdentifier
+		}
+	}
+	for {
+		el, err := nextElement(d)
+		if err != nil {
+			return "", err
+		}
+		if el == nil {
+			return "", errNoIdentifier
+		}
+		if el.Name.Local != "key" {
+			if err := d.Skip(); err != nil {
+				return "", err
+			}
+			continue
+		}
+		var key string
+		if err := d.DecodeElement(&key, el); err != nil {
+			return "", err
+		}
+		if key != "CFBundleIdentifier" {
+			continue
+		}
+		if el, err = nextElement(d); err != nil {
+			return "", err
+		}
+		if el == nil || el.Name.Local != "string" {
+			return "", errNoIdentifier
+		}
+		var id string
+		if err := d.DecodeElement(&id, el); err != nil {
+			return "", err
+		}
+		return id, nil
+	}
+}
+
+// nextElement is the next child of the element d is in, or nil at its end.
+func nextElement(d *xml.Decoder) (*xml.StartElement, error) {
+	for {
+		t, err := d.Token()
+		if err != nil {
+			return nil, err
+		}
+		switch t := t.(type) {
+		case xml.StartElement:
+			return &t, nil
+		case xml.EndElement:
+			return nil, nil
+		}
+	}
 }
 
 // isTemporaryLocation reports whether a bundle runs from a place that goes

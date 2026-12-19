@@ -11,6 +11,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/go-macos/appbundle"
 )
@@ -54,6 +55,22 @@ func TestEnsureLinkRepointsARenamedCopy(t *testing.T) {
 		t.Fatalf("ensureLink = %q, %v", r, err)
 	}
 	mustLinkTo(t, link, filepath.Join(bundle, "Contents", "MacOS", "notchd"))
+}
+
+// The name Notchd.app does not make a bundle ours when its Info.plist is there
+// and says otherwise, or says nothing readable.
+func TestEnsureLinkLeavesAForeignNotchdAppAlone(t *testing.T) {
+	_, foreign := builtBundle(t, "Notchd", "com.example.notchd")
+	binary := filepath.Join(bundleWithInfo(t, "Notchd.app", bplistHugeKey), "Contents", "MacOS", "notchd")
+	for name, old := range map[string]string{"another identifier": foreign, "unreadable": binary} {
+		t.Run(name, func(t *testing.T) {
+			link, bundle := plantLink(t, old)
+			if _, err := ensureLink(bundle); err == nil || !strings.Contains(err.Error(), "left alone") {
+				t.Fatalf("err = %v; want a refusal", err)
+			}
+			mustLinkTo(t, link, old)
+		})
+	}
 }
 
 // What only resembles Notchd's executable is somebody else's (#17).
@@ -146,6 +163,34 @@ func TestBundleIdentifierRefusesABadInfoPlist(t *testing.T) {
 		}
 		if got, err := bundleIdentifier(bundle); !errors.Is(err, fs.ErrPermission) || got != "" {
 			t.Errorf("identifier = %q, %v", got, err)
+		}
+	})
+	// Nobody writes to this one: a blocking open would never return.
+	t.Run("a FIFO without a writer", func(t *testing.T) {
+		bundle, info, _ := valid(t)
+		if err := os.Remove(info); err != nil {
+			t.Fatal(err)
+		}
+		if err := syscall.Mkfifo(info, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		answer := make(chan error, 1)
+		go func() {
+			_, err := bundleIdentifier(bundle)
+			answer <- err
+		}()
+		select {
+		case err := <-answer:
+			if err == nil || !strings.Contains(err.Error(), "not a regular file") {
+				t.Errorf("err = %v", err)
+			}
+		case <-time.After(10 * time.Second):
+			t.Error("the open blocks")
+			// A writer releases the blocked open, so the goroutine ends.
+			if fd, err := syscall.Open(info, syscall.O_WRONLY|syscall.O_NONBLOCK, 0); err == nil {
+				_ = syscall.Close(fd)
+				<-answer
+			}
 		}
 	})
 	t.Run("a FIFO", func(t *testing.T) {

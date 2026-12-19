@@ -77,11 +77,11 @@ jobs:
           GOOS=darwin CGO_ENABLED=0 govulncheck ./...
           GOOS=linux CGO_ENABLED=0 govulncheck ./...
 
-  # The request validator is fuzzed for a short while on every change; the
-  # committed corpus under internal/core/testdata/fuzz is replayed by every plain
-  # `go test`.
+  # The request validator and the Info.plist reader are fuzzed for a short while
+  # on every change; the committed corpora under testdata/fuzz are replayed by
+  # every plain `go test`.
   fuzz:
-    name: fuzz FuzzValidate
+    name: fuzz FuzzValidate, FuzzReadIdentifier
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -89,6 +89,7 @@ jobs:
         with:
           go-version: '1.27.5'
       - run: CGO_ENABLED=0 go test -fuzz '^FuzzValidate$' -fuzztime 30s ./internal/core/
+      - run: CGO_ENABLED=0 go test -run '^$' -fuzz '^FuzzReadIdentifier$' -fuzztime 30s ./cmd/notchd/
 
   # Bomb tests assert a REFUSAL, under a memory ceiling, never against the
   # runner's whole memory.
