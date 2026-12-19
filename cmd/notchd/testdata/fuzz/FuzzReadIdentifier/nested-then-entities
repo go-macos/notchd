@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("<?xml version=\"1.0\"?><!DOCTYPE plist [<!ENTITY a \"aaaa\">]><plist><dict><key>n</key><dict><key>CFBundleIdentifier</key><string>x</string></dict><key>CFBundleIdentifier</key><string>a&amp;&#x41;<b/>c</string></dict></plist>")
