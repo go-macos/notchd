@@ -71,9 +71,19 @@ func TestBareLaunch(t *testing.T) {
 
 	// A status that cannot be read is not an error either.
 	f = &fakeLogin{statErr: boom}
-	if _, err = run(t); err != nil || started != 3 {
-		t.Fatalf("status unreadable: %v started=%d", err, started)
+	if out, err = run(t); err != nil || started != 3 || !strings.Contains(out, "login item: registered; its status cannot be read: boom") {
+		t.Fatalf("status unreadable: %q %v started=%d", out, err, started)
 	}
+
+	// From the disk image the daemon runs, but nothing is registered.
+	installed := bundlePath
+	bundlePath = "/Volumes/Notchd/Notchd.app"
+	f = &fakeLogin{st: servicemanagement.Enabled}
+	out, err = run(t)
+	if err != nil || started != 4 || f.reg != 0 || !strings.Contains(out, "login item: "+bundlePath+" is not an installed copy") {
+		t.Fatalf("from the disk image: %q %v reg=%d started=%d", out, err, f.reg, started)
+	}
+	bundlePath, started = installed, 3
 
 	// An unknown word is still refused rather than starting the daemon.
 	if _, err = run(t, "frobnicate"); err == nil || started != 3 {

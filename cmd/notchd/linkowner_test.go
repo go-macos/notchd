@@ -73,6 +73,41 @@ func TestEnsureLinkLeavesAForeignNotchdAppAlone(t *testing.T) {
 	}
 }
 
+// A Notchd.app that is still there without a readable Info.plist is not a
+// deleted install: its name proves nothing.
+func TestEnsureLinkLeavesABundleWithoutInfoPlistAlone(t *testing.T) {
+	for name, spoil := range map[string]func(t *testing.T, info string){
+		"no Info.plist": func(*testing.T, string) {},
+		"a dangling Info.plist": func(t *testing.T, info string) {
+			if err := os.Symlink(filepath.Join(t.TempDir(), "gone"), info); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			present, old := builtBundle(t, "Notchd", Identifier)
+			info := filepath.Join(present, "Contents", "Info.plist")
+			if err := os.Remove(info); err != nil {
+				t.Fatal(err)
+			}
+			spoil(t, info)
+			link, bundle := plantLink(t, old)
+			if _, err := ensureLink(bundle); err == nil || !strings.Contains(err.Error(), "left alone") {
+				t.Fatalf("err = %v; want a refusal", err)
+			}
+			mustLinkTo(t, link, old)
+
+			// Once the bundle itself is gone, the name is enough.
+			if err := os.RemoveAll(present); err != nil {
+				t.Fatal(err)
+			}
+			if r, err := ensureLink(bundle); err != nil || r != linkRepointed {
+				t.Fatalf("after the removal: ensureLink = %q, %v", r, err)
+			}
+		})
+	}
+}
+
 // What only resembles Notchd's executable is somebody else's (#17).
 func TestEnsureLinkLeavesLookAlikesAlone(t *testing.T) {
 	_, other := builtBundle(t, "MyNotchd", "com.example.mynotchd")
