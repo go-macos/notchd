@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 
@@ -63,9 +64,14 @@ func loginCmd() *cobra.Command {
 			svc := mainApp()
 			out := cmd.OutOrStdout()
 			if off {
-				return svc.Unregister()
+				// Both, whatever the other one says: the next launch must not
+				// register again what could not be unregistered now.
+				return errors.Join(setLoginOff(true), svc.Unregister())
 			}
 			if err := svc.Register(); err != nil {
+				return err
+			}
+			if err := setLoginOff(false); err != nil {
 				return err
 			}
 			st, err := svc.Status()
@@ -79,6 +85,6 @@ func loginCmd() *cobra.Command {
 			return nil
 		},
 	}
-	c.Flags().BoolVar(&off, "off", false, "remove the login registration")
+	c.Flags().BoolVar(&off, "off", false, "remove the login registration, and do not make it again at the next launch")
 	return c
 }

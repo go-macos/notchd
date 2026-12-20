@@ -52,9 +52,11 @@ Every release carries `Notchd-<tag>-arm64.dmg` (Apple silicon) and
 image, drag Notchd to Applications, open it. There is no root helper and no
 installer: it is a per-user program.
 
-The first launch registers Notchd as a login item (SMAppService, best effort:
-a refusal is printed on stderr and the daemon still runs) and starts the
-daemon. It has no Dock tile and no menu-bar item (`LSUIElement`). The bundle is
+A launch registers Notchd as a login item (SMAppService, best effort: a refusal
+is printed on stderr and the daemon still runs) and starts the daemon.
+`/Applications/Notchd.app/Contents/MacOS/notchd login --off` removes the login
+item, and later launches do not bring it back; the same command without `--off`
+does. It has no Dock tile and no menu-bar item (`LSUIElement`). The bundle is
 called Notchd.app in the Finder, its executable is lower-case:
 `/Applications/Notchd.app/Contents/MacOS/notchd ctl ping`.
 
@@ -72,7 +74,8 @@ it on stderr and carries on.
 A launch from the mounted disk image, from any other volume under `/Volumes`, or
 from a copy Gatekeeper translocated leaves the link as it is and registers no
 login item, because both would break when that place goes away. The daemon still
-runs.
+runs. If you keep Notchd.app on an external disk for good, register it yourself
+with `Notchd.app/Contents/MacOS/notchd login`.
 
 Prefer the Installer? Each release also carries `Notchd-<tag>-arm64.pkg` and
 `Notchd-<tag>-amd64.pkg` (with `.sha256`), built by

@@ -45,8 +45,9 @@ func RootCmd() *cobra.Command {
 			} else {
 				fmt.Fprintln(cmd.ErrOrStderr(), "notchd: command link:", r)
 			}
-			// First launch registers the login item; a failure (an unsigned
-			// build refused, or approval pending) must not stop the daemon.
+			// Each launch registers the login item, unless the person said no;
+			// a failure (an unsigned build refused, or approval pending) must
+			// not stop the daemon.
 			fmt.Fprintln(cmd.ErrOrStderr(), "notchd: login item:", registerAtLaunch(b.Path))
 			return runDaemon(cmd, "", "", "", false)
 		},
@@ -57,10 +58,18 @@ func RootCmd() *cobra.Command {
 
 // registerAtLaunch registers the bundle at bundlePath as a login item and says
 // what came of it. A copy that runs from a temporary place is not registered:
-// the next login could not start it.
+// the next login could not start it. Nor is anything registered after `notchd
+// login --off`, or when it cannot be told whether that was asked.
 func registerAtLaunch(bundlePath string) string {
 	if isTemporaryLocation(bundlePath) {
-		return fmt.Sprintf("%s is not an installed copy (a mounted volume or a translocated app); not registered", bundlePath)
+		return fmt.Sprintf("%s is not an installed copy (a mounted volume or a translocated app); not registered. If it stays there, run its `notchd login`", bundlePath)
+	}
+	off, err := loginIsOff()
+	if err != nil {
+		return "not registered: cannot tell whether it was turned off: " + err.Error()
+	}
+	if off {
+		return "turned off with `notchd login --off`; not registered. `notchd login` turns it on again"
 	}
 	svc := mainApp()
 	if err := svc.Register(); err != nil {
