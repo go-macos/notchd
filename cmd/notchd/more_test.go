@@ -271,6 +271,7 @@ func (f *fakeLogin) Status() (servicemanagement.Status, error) {
 func TestLogin(t *testing.T) {
 	old := mainApp
 	defer func() { mainApp = old }()
+	tempConfigDir(t)
 	with := func(f *fakeLogin, args ...string) (string, error) {
 		mainApp = func() loginService { return f }
 		return run(t, append([]string{"login"}, args...)...)

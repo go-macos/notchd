@@ -18,6 +18,7 @@ import (
 func TestBareLaunch(t *testing.T) {
 	oldApp, oldRun, oldStart := mainApp, runningBundle, runStart
 	defer func() { mainApp, runningBundle, runStart = oldApp, oldRun, oldStart }()
+	tempConfigDir(t)
 
 	f := &fakeLogin{st: servicemanagement.Enabled}
 	mainApp = func() loginService { return f }
