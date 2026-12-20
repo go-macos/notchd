@@ -283,7 +283,22 @@ func TestBundle(t *testing.T) {
 	}
 }
 
+// TestMain keeps every test of the package out of the user's own config dir: one
+// that forgets to point userConfigDir elsewhere writes in a directory that goes
+// away, and not where the installed Notchd reads.
+func TestMain(m *testing.M) {
+	dir, err := os.MkdirTemp("", "notchd-config")
+	if err != nil {
+		panic(err)
+	}
+	userConfigDir = func() (string, error) { return dir, nil }
+	code := m.Run()
+	os.RemoveAll(dir)
+	os.Exit(code)
+}
+
 func TestLoginOutsideABundleFails(t *testing.T) {
+	tempConfigDir(t)
 	if _, err := run(t, "login"); err == nil {
 		t.Fatal("login outside a bundle succeeded")
 	}

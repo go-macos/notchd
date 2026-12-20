@@ -62,14 +62,14 @@ func RootCmd() *cobra.Command {
 // login --off`, or when it cannot be told whether that was asked.
 func registerAtLaunch(bundlePath string) string {
 	if isTemporaryLocation(bundlePath) {
-		return fmt.Sprintf("%s is not an installed copy (a mounted volume or a translocated app); not registered. If it stays there, run its `notchd login`", bundlePath)
+		return fmt.Sprintf("%s is not an installed copy (a mounted volume or a translocated app); not registered. Install it in Applications or, if it lives on an external disk for good, run its `notchd login`", bundlePath)
 	}
 	off, err := loginIsOff()
 	if err != nil {
 		return "not registered: cannot tell whether it was turned off: " + err.Error()
 	}
 	if off {
-		return "turned off with `notchd login --off`; not registered. `notchd login` turns it on again"
+		return "turned off with `notchd login --off`; not registering it. `notchd login` turns it on again"
 	}
 	svc := mainApp()
 	if err := svc.Register(); err != nil {
