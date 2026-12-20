@@ -47,17 +47,30 @@ func RootCmd() *cobra.Command {
 			}
 			// First launch registers the login item; a failure (an unsigned
 			// build refused, or approval pending) must not stop the daemon.
-			svc := mainApp()
-			if err := svc.Register(); err != nil {
-				fmt.Fprintln(cmd.ErrOrStderr(), "notchd: login item:", err)
-			} else if st, err := svc.Status(); err == nil {
-				fmt.Fprintln(cmd.ErrOrStderr(), "notchd: login item:", st)
-			}
+			fmt.Fprintln(cmd.ErrOrStderr(), "notchd: login item:", registerAtLaunch(b.Path))
 			return runDaemon(cmd, "", "", "", false)
 		},
 	}
 	root.AddCommand(startCmd(), ctlCmd(), earsCmd(), bundleCmd(), loginCmd())
 	return root
+}
+
+// registerAtLaunch registers the bundle at bundlePath as a login item and says
+// what came of it. A copy that runs from a temporary place is not registered:
+// the next login could not start it.
+func registerAtLaunch(bundlePath string) string {
+	if isTemporaryLocation(bundlePath) {
+		return fmt.Sprintf("%s is not an installed copy (a mounted volume or a translocated app); not registered", bundlePath)
+	}
+	svc := mainApp()
+	if err := svc.Register(); err != nil {
+		return err.Error()
+	}
+	st, err := svc.Status()
+	if err != nil {
+		return "registered; its status cannot be read: " + err.Error()
+	}
+	return st.String()
 }
 
 func main() {

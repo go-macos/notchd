@@ -109,9 +109,9 @@ func ensureLink(bundlePath string) (linkResult, error) {
 // bundle, in either capitalisation (v0.2.0 shipped it as "Notchd").
 //
 // The identifier in the bundle's Info.plist decides, whatever the folder is
-// called ("Notchd copy.app"). When there is no Info.plist any more, because the
-// install the link points at is gone, the name Notchd.app is enough. A bundle
-// that is there but cannot be identified is not ours.
+// called ("Notchd copy.app"). When the whole bundle is gone, the name Notchd.app
+// is enough. A bundle that is there but cannot be identified, for want of an
+// Info.plist or because of what it holds, is not ours.
 func isNotchdExecutable(path string) bool {
 	macos, exe := filepath.Split(filepath.Clean(path))
 	contents, m := filepath.Split(filepath.Clean(macos))
@@ -120,10 +120,10 @@ func isNotchdExecutable(path string) bool {
 		return false
 	}
 	bundle = filepath.Clean(bundle)
-	id, err := bundleIdentifier(bundle)
-	if errors.Is(err, fs.ErrNotExist) {
+	if _, err := os.Stat(bundle); errors.Is(err, fs.ErrNotExist) {
 		return strings.EqualFold(filepath.Base(bundle), "Notchd.app")
 	}
+	id, err := bundleIdentifier(bundle)
 	return err == nil && id == Identifier
 }
 
