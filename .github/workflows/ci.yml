@@ -125,7 +125,7 @@ jobs:
   # this replaces was often never acquired (fleettools#363).
   darwin:
     name: darwin
-    uses: go-macos/tartrunner/.github/workflows/darwin.yml@v0.2.0
+    uses: go-macos/tartrunner/.github/workflows/darwin.yml@v0.3.0
     with:
       go-version: '1.27.5'
       vet-tags: live
