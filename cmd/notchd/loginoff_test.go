@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -118,7 +119,11 @@ func TestLoginOffUnwritable(t *testing.T) {
 	}
 	f := &fakeLogin{}
 	withLogin(t, f)
-	if _, err := run(t, "login", "--off"); err == nil || f.unreg != 1 {
+	// The error is the one of the directory that could not be made, not of the
+	// file that could not be written in it.
+	_, err := run(t, "login", "--off")
+	var pe *fs.PathError
+	if !errors.As(err, &pe) || pe.Op != "mkdir" || f.unreg != 1 {
 		t.Fatalf("--off: %v unreg=%d", err, f.unreg)
 	}
 	if got := registerAtLaunch(installedBundle); f.reg != 0 || !strings.HasPrefix(got, "not registered: cannot tell") {
