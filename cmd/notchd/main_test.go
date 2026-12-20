@@ -283,15 +283,20 @@ func TestBundle(t *testing.T) {
 	}
 }
 
-// TestMain keeps every test of the package out of the user's own config dir: one
-// that forgets to point userConfigDir elsewhere writes in a directory that goes
-// away, and not where the installed Notchd reads.
+// TestMain keeps every test of the package out of the user's own home: one that
+// names no directory writes in one that goes away, and not where the installed
+// Notchd reads. It sets the environment, and not userConfigDir, so that a test
+// naming its own HOME still gets the directory the system derives from it.
 func TestMain(m *testing.M) {
-	dir, err := os.MkdirTemp("", "notchd-config")
+	dir, err := os.MkdirTemp("", "notchd-home")
 	if err != nil {
 		panic(err)
 	}
-	userConfigDir = func() (string, error) { return dir, nil }
+	for name, value := range map[string]string{"HOME": dir, "XDG_CONFIG_HOME": ""} {
+		if err := os.Setenv(name, value); err != nil {
+			panic(err)
+		}
+	}
 	code := m.Run()
 	os.RemoveAll(dir)
 	os.Exit(code)
