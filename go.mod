@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	connectrpc.com/connect v1.21.1
-	github.com/go-hamadryad/hamadryad v0.18.0
+	github.com/go-hamadryad/hamadryad v0.19.2
 	github.com/go-macos/appbundle v0.7.0
 	github.com/go-macos/appdmg v0.4.0
 	github.com/go-macos/apppkg v0.1.0
